@@ -18,9 +18,7 @@ trustworthy as a *classifier*:
                            complementary diagnostics (spectral peak count, 0-1).
   7. banded class       -- T1 / T2 / T3 / chaotic-or-unresolved by D_c band + gate.
 
-Returns D_c +/- sigma with an explicit band label and reliability flags rather
-than a single over-precise scalar. See docs/correlation_dimension_methodology.md
-(protocol v2) for the literature basis.
+Returns D_c +/- sigma with a band label and reliability flags.
 """
 
 from __future__ import annotations

@@ -1,79 +1,47 @@
-# RQA scaling design note
+# Memory and runtime of recurrence quantification
 
-## Problem and scale evidence
+Let N be the number of vectors after embedding and d their dimension.
+A scalar series of length L supplies N = L − (d − 1)τ vectors.
 
-Dense `recurrence_matrix(X)` constructs an `N x N` distance matrix before the
-boolean recurrence matrix. The checked-in benchmark reports an analytical
-`8*N^2` byte distance-matrix cost and uses a 3x temporary multiplier for
-pdist, positive-distance, and recurrence intermediates. That gives a configured
-an impracticality threshold near `N=23170` under the default cap, before Python/interpreter
-overhead. CI-mode measurements already show dense recurrence/RQA peak RSS rising
-from 107.5 MB at `N=100` to 110.6 MB at `N=350`.
+## Choose the calculation
 
-## Options compared
+- `recurrence_matrix` returns the plot and the threshold. Its float64
+  distance matrix alone costs 8N² bytes. At N = 20,000 that is 3.2 GB.
+  Condensed distances, temporary arrays and the Boolean plot add to the peak.
+- `rqa_from_trajectory(X, eps=...)` scans one diagonal or column at a
+  time. Scalar measures use histograms of run lengths. The working arrays
+  and histograms take O(Nd + N) space and the scan takes O(N²d) time.
+- `rqa_streaming_from_trajectory(..., return_counts=True)` also returns
+  individual diagonal and vertical lengths. There can be O(N²) of them.
+- Omitting `eps` selects a percentile of positive pair distances, or zero
+  if there are none. This can use O(N²) space even in streaming mode.
+  For a long series, choose a fixed threshold in the metric's units.
 
-| option | memory | metric parity | decision |
-|---|---:|---|---|
-| Dense-only with documented limits | `O(N^2)` distances plus `O(N^2)` bools | current reference | reject: documents the cliff but does not improve long signals |
-| Sparse recurrence storage | `O(nnz)` after building/searching neighbors | exact if all line scans preserve ordering | defer: needs a neighbor-search API and sparse run scanners |
-| Streaming diagonal+vertical scans | `O(N*d)` trajectory plus one `O(N)` mask | exact for scalar RQA metrics | choose for prototype |
-| Staged API | can expose dense, streaming, then sparse | exact when each mode states limits | use: additive streaming function now, sparse later |
+The CLI checks the distance matrix estimate for `rqa_dense` against
+`scale_limits.dense_rqa_max_bytes` (default 4 GiB). An explicit
+`allow_dense_rqa_beyond_envelope` bypasses this check. The limit does
+not bound process memory. The [benchmark](../benchmarks/results/scale_envelope.md)
+uses a separate multiplier for temporary arrays.
 
-Chosen path: add an explicit streaming RQA function that scans upper diagonals
-for diagonal runs and columns for vertical runs. It never materializes the dense
-recurrence matrix. The default result remains the same scalar dict as `rqa`.
+## Counting conventions
 
-## Public-interface decision recorded before implementation
+Distances equal to the threshold count as recurrences. With the default
+Theiler window, RR includes the main diagonal. DET uses the strict upper
+triangle and vertical runs use all columns. A positive Theiler window in
+`rqa_streaming_from_trajectory` excludes pairs with |i − j| ≤ theiler,
+breaking runs at the excluded points. RR still divides by N².
 
-Function: `rqa_streaming_from_trajectory(X, eps=None, metric="euclidean",
-percentile=5, l_min=2, v_min=2, *, theiler=0, return_counts=False)`.
+## Example memory measurement
 
-Accepted inputs:
-- `X`: finite trajectory accepted by the existing trajectory validator.
-- `eps`: finite non-negative threshold. If omitted, the exact percentile of
-  positive pairwise distances is used, matching `recurrence_matrix`; this exact
-  threshold path still allocates SciPy's condensed distance vector.
-- `metric`: exact streaming support for `euclidean`, `sqeuclidean`, `cityblock`,
-  `manhattan`, and `chebyshev`.
-- `l_min`, `v_min`: positive integers with the same semantics as dense `rqa`.
-- `theiler`: non-negative integer. `0` preserves current dense behavior; positive
-  values mask pairs with `abs(i-j) <= theiler` before all RR/DET/LAM/L/TT/ENTR/
-  Lmax counts.
+Peak bytes traced with Python 3.12 `tracemalloc` around a warmed
+`rqa_streaming_from_trajectory` call on `np.tile([0., 0., 1., 1.], N // 4)`,
+with Rust enabled, Euclidean distance, eps = 0.1 and both minima set to 2.
 
-Return fields:
-- default: dict with exactly `RR`, `DET`, `LAM`, `L`, `TT`, `ENTR`, `Lmax`, with
-  values intended to match `rqa(recurrence_matrix(...))` byte-for-byte in keys
-  and numerically for the same threshold/mask.
-- `return_counts=True`: `(stats, details)` where `details` includes `eps`,
-  `theiler`, `diagonal_lengths`, `vertical_lengths`, `entr_bins`, and
-  `entr_counts`. The bins/counts are the exact diagonal-line histogram used for
-  `ENTR`.
+| N | Scalar results | With individual lengths |
+|---:|---:|---:|
+| 256 | 14,432 | 281,956 |
+| 512 | 29,976 | 1,127,676 |
+| 1,024 | 60,800 | 4,251,588 |
 
-Approximation flags: none. The function is exact for the listed metrics. The
-only limitation is threshold selection: `eps=None` is exact but not memory-bound
-because exact percentile selection uses all condensed pairwise distances. Long
-signal callers should pass an explicit `eps`; approximate threshold selection is
-not hidden behind this API.
-
-Compatibility:
-- Existing `recurrence_matrix`, `rqa`, and `rqa_from_trajectory` signatures and
-  outputs remain unchanged.
-- The new API is additive. With `theiler=0`, explicit `eps`, and a supported
-  metric, it matches dense recurrence/RQA for RR, DET, LAM, L, TT, ENTR, Lmax,
-  and ENTR bins.
-
-## Prototype memory evidence
-
-Measured in separate Python subprocesses with `np.random.default_rng(20260611)`,
-2D cumulative-normal trajectories, `eps=0.2`, `metric="euclidean"`, `l_min=2`,
-`v_min=2`. Peak RSS is process high-water mark from `/proc/self/status`.
-
-| mode | N | peak RSS MB | wall s | RR | DET |
-|---|---:|---:|---:|---:|---:|
-| dense `recurrence_matrix+rqa` | 300 | 107.049 | 0.000718 | 0.003911 | 0.000000 |
-| streaming | 300 | 105.431 | 0.007088 | 0.003911 | 0.000000 |
-| dense `recurrence_matrix+rqa` | 700 | 111.301 | 0.002753 | 0.001686 | 0.063492 |
-| streaming | 700 | 105.824 | 0.039641 | 0.001686 | 0.063492 |
-
-The small CI-friendly sizes are dominated by interpreter baseline RSS, but the
-dense path grows with `N^2` while the streaming path stays near baseline here.
+These measurements cover traced allocations during the call. They exclude
+the input and may miss native allocations. Use process RSS for capacity planning.
