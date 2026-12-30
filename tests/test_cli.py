@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 
 import dynachaos.cli as cli_mod
 
@@ -37,7 +38,7 @@ def _write_sec02_artifacts(output_root: Path, *, include_outputs: bool = True) -
     )
     if include_outputs:
         for png_name in ("devils_staircase.png", "arnold_tongues.png", "staircase_zoom.png"):
-            (section_dir / png_name).write_bytes(b"png")
+            Image.new("RGB", (1, 1)).save(section_dir / png_name)
 
 
 def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
@@ -65,18 +66,7 @@ def test_cli_version():
 
 
 def test_cli_run_smoke_on_existing_figure_cache(tmp_path):
-    """Smoke profile runs against a real committed cache, copied out of the repo.
-
-    This used to pass --output-root figures, pointing the run at the repository's
-    own committed artifacts. The smoke profile validates the cache and then runs
-    the section's modules, so the run overwrote figures/sec02_circle_map/*.png in
-    place: executing the suite left three modified PNGs in the working tree, and
-    a careless `git add` would have committed regenerated binaries.
-
-    The point of the test is that smoke succeeds against a genuine cache rather
-    than a synthetic one, so the cache is copied to tmp_path instead of being
-    mutated where it lives.
-    """
+    """Use a copy because smoke runs render the figures from their caches."""
     committed = Path(__file__).resolve().parents[1] / "figures" / "sec02_circle_map"
     section_dir = tmp_path / "sec02_circle_map"
     section_dir.mkdir()
@@ -286,3 +276,12 @@ def test_cli_inspect_section_reports_expected_artifacts(tmp_path):
     assert "output\tmissing\t" in proc.stdout
     assert "devils_staircase.png" in proc.stdout
     assert "A,rho,lam" in proc.stdout
+
+
+def test_smoke_cannot_recompute(tmp_path):
+    proc = _run_cli(
+        "run", "all", "--profile", "smoke", "--recompute", "--output-root", str(tmp_path)
+    )
+    assert proc.returncode == 2
+    assert "--recompute" in proc.stderr and "smoke" in proc.stderr
+    assert not list(tmp_path.iterdir())

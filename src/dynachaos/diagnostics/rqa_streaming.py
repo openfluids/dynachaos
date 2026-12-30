@@ -20,6 +20,8 @@ def rqa_streaming_from_trajectory(
 ):
     """Compute exact RQA metrics by scanning diagonals and columns.
 
+    Storing all lengths or selecting eps by percentile can require quadratic space.
+
     The default return value is byte-compatible with
     :func:`dynachaos.diagnostics.recurrence.rqa`: a dict containing ``RR``,
     ``DET``, ``LAM``, ``L``, ``TT``, ``ENTR``, and ``Lmax``.  Set
@@ -29,7 +31,9 @@ def rqa_streaming_from_trajectory(
     ``theiler=0`` preserves current dense-RQA semantics.  Positive values mask
     all pairs with ``abs(i - j) <= theiler`` before counting recurrences.
     """
-    stats, scan_details = _trajectory_rqa_scan(X, eps, metric, percentile, l_min, v_min, theiler)
+    stats, scan_details = _trajectory_rqa_scan(
+        X, eps, metric, percentile, l_min, v_min, theiler, return_counts=return_counts
+    )
     if not return_counts:
         return stats
 

@@ -1,5 +1,4 @@
 import os
-import shutil
 from pathlib import Path
 
 import numpy as np
@@ -56,16 +55,7 @@ def _assert_npz_matches(generated_path: Path, committed_path: Path):
                 np.testing.assert_array_equal(actual, expected)
 
 
-def _prepare_section_dependencies(section_id: str, tmp_path: Path):
-    if section_id == "sec11_diagnostics":
-        dependency = Path("sec06_three_torus") / "lyapunov_vs_DB.npz"
-        target = tmp_path / dependency
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(COMMITTED_FIGURES / dependency, target)
-
-
 def _assert_section_reproduces(section_id: str, tmp_path: Path):
-    _prepare_section_dependencies(section_id, tmp_path)
     run_section(section_id, output_root=tmp_path, profile="paper", recompute=True)
     spec = get_section(section_id)
     for cache_file in spec.cache_files:

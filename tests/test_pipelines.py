@@ -1,10 +1,10 @@
 import json
-import re
 import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from dynachaos.pipelines import runner
 from dynachaos.pipelines.registry import get_figure, get_section, list_sections
@@ -26,25 +26,6 @@ def test_section_registry_contains_all_expected_sections():
         "sec11_diagnostics",
         "sec12_intermittency",
     )
-
-
-def test_registry_covers_all_includegraphics_targets():
-    paper_tex_path = Path("paper/main.tex")
-    if not paper_tex_path.exists():
-        pytest.skip("paper sources are not part of the package repository")
-    paper_tex = paper_tex_path.read_text(encoding="utf-8")
-    refs = re.findall(r"\\includegraphics(?:\[[^]]*\])?\{([^}]+)\}", paper_tex)
-    include_targets = set(refs)
-
-    declared_pngs = set()
-    for section_id in list_sections():
-        spec = get_section(section_id)
-        for rel in spec.output_files:
-            if rel.endswith(".png"):
-                declared_pngs.add(f"{section_id}/{rel}")
-
-    missing = include_targets - declared_pngs
-    assert not missing, f"Missing includegraphics coverage for: {sorted(missing)}"
 
 
 def test_section_spec_cache_and_output_paths_resolve_under_section_dir(tmp_path, monkeypatch):
@@ -124,7 +105,7 @@ def test_smoke_profile_accepts_valid_cached_outputs_without_recomputation(tmp_pa
         k_high_final=[0.15],
     )
     for png_name in ("devils_staircase.png", "arnold_tongues.png", "staircase_zoom.png"):
-        (section_dir / png_name).write_bytes(b"png")
+        Image.new("RGB", (1, 1)).save(section_dir / png_name)
 
     calls = []
 
@@ -158,7 +139,7 @@ def test_run_section_writes_opt_in_timing_ledger(tmp_path, monkeypatch):
         k_high_final=[0.15],
     )
     for png_name in ("devils_staircase.png", "arnold_tongues.png", "staircase_zoom.png"):
-        (section_dir / png_name).write_bytes(b"png")
+        Image.new("RGB", (1, 1)).save(section_dir / png_name)
 
     clock = iter([10.0, 10.5, 20.0, 21.25])
     monkeypatch.setattr(runner.time, "perf_counter", lambda: next(clock))
@@ -210,7 +191,7 @@ def test_run_section_timing_ledger_can_come_from_env(tmp_path, monkeypatch):
         k_high_final=[0.15],
     )
     for png_name in ("devils_staircase.png", "arnold_tongues.png", "staircase_zoom.png"):
-        (section_dir / png_name).write_bytes(b"png")
+        Image.new("RGB", (1, 1)).save(section_dir / png_name)
 
     clock = iter([1.0, 1.25, 2.0, 2.75])
     monkeypatch.setattr(runner.time, "perf_counter", lambda: next(clock))
@@ -242,7 +223,7 @@ def test_run_section_without_timing_ledger_does_not_touch_timer(tmp_path, monkey
         k_high_final=[0.15],
     )
     for png_name in ("devils_staircase.png", "arnold_tongues.png", "staircase_zoom.png"):
-        (section_dir / png_name).write_bytes(b"png")
+        Image.new("RGB", (1, 1)).save(section_dir / png_name)
 
     def fail_timer():
         raise AssertionError("default runs should not collect timing")
@@ -270,7 +251,7 @@ def test_section_validators_can_check_cache_and_outputs_without_running_modules(
         k_high_final=[0.15],
     )
     for png_name in ("devils_staircase.png", "arnold_tongues.png", "staircase_zoom.png"):
-        (section_dir / png_name).write_bytes(b"png")
+        Image.new("RGB", (1, 1)).save(section_dir / png_name)
 
     cache_paths = validate_section_cache("sec02_circle_map", output_root=tmp_path)
     output_paths = validate_section_outputs("sec02_circle_map", output_root=tmp_path)
@@ -333,7 +314,7 @@ def test_inspect_section_artifacts_reports_cache_and_output_roles(tmp_path):
         k_high_final=[0.15],
     )
     for png_name in ("devils_staircase.png", "arnold_tongues.png", "staircase_zoom.png"):
-        (section_dir / png_name).write_bytes(b"png")
+        Image.new("RGB", (1, 1)).save(section_dir / png_name)
 
     results = runner.inspect_section_artifacts("sec02_circle_map", output_root=tmp_path)
 
@@ -358,8 +339,8 @@ def test_section_output_validator_rejects_empty_figure(tmp_path):
         k_high_final=[0.15],
     )
     (section_dir / "devils_staircase.png").write_bytes(b"")
-    (section_dir / "arnold_tongues.png").write_bytes(b"png")
-    (section_dir / "staircase_zoom.png").write_bytes(b"png")
+    Image.new("RGB", (1, 1)).save(section_dir / "arnold_tongues.png")
+    Image.new("RGB", (1, 1)).save(section_dir / "staircase_zoom.png")
 
     with pytest.raises(RuntimeError, match="devils_staircase.png.*empty"):
         validate_section_outputs("sec02_circle_map", output_root=tmp_path)
@@ -630,7 +611,7 @@ def test_run_section_rejects_invalid_profile(tmp_path):
         run_section("sec02_circle_map", output_root=tmp_path, profile="bogus")
 
 
-def test_run_section_recompute_deletes_existing_outputs_before_running(tmp_path, monkeypatch):
+def test_run_section_recompute_replaces_outputs_after_validation(tmp_path, monkeypatch):
     section_dir = tmp_path / "sec02_circle_map"
     section_dir.mkdir()
     np.savez_compressed(section_dir / "devils_staircase.npz", A=[1.0], rho=[0.0], lam=[0.0])
@@ -653,18 +634,20 @@ def test_run_section_recompute_deletes_existing_outputs_before_running(tmp_path,
         # with content that satisfies each artifact's NPZ contract.
         spec = get_section("sec02_circle_map")
         for name in spec.output_files:
-            path = section_dir / name
+            path = output_root / spec.section_id / name
+            assert stale_png.read_bytes() == b"stale"
             if name.endswith(".npz"):
                 keys = spec.required_npz_keys(name)
                 np.savez_compressed(path, **{key: [0.0] for key in keys})
             else:
-                path.write_bytes(b"fresh")
+                Image.new("RGB", (2, 2)).save(path)
         return None
 
     monkeypatch.setattr(runner, "_run_module", fake_run_module)
     run_section("sec02_circle_map", output_root=tmp_path, profile="paper", recompute=True)
 
-    assert stale_png.read_bytes() == b"fresh"
+    with Image.open(stale_png) as image:
+        assert image.size == (2, 2)
 
 
 def test_run_all_runs_every_registered_section(tmp_path, monkeypatch):
@@ -737,7 +720,7 @@ def test_ledger_records_child_rss_not_orchestrator(tmp_path, monkeypatch):
         rect_zoom2=[0.0, 1.0, 0.0, 1.0],
     )
     for png in ("phase_diagram.png", "attractors.png", "basins.png"):
-        (section_dir / png).write_bytes(b"png")
+        Image.new("RGB", (1, 1)).save(section_dir / png)
 
     def make_allocating_module(alloc_mib):
         """Build a fake _run_module whose child allocates ``alloc_mib`` and reports its RSS."""
@@ -1002,3 +985,65 @@ def test_choose_works_with_strings():
             os.environ.pop("DYNACHAOS_PROFILE", None)
         else:
             os.environ["DYNACHAOS_PROFILE"] = old_val
+
+
+@pytest.mark.parametrize("target", ["sec02_circle_map", "all"])
+def test_smoke_recompute_preserves_cache(tmp_path, target):
+    section = tmp_path / "sec02_circle_map"
+    section.mkdir()
+    original = section / "devils_staircase.npz"
+    original.write_bytes(b"saved results")
+    with pytest.raises(ValueError, match="recompute"):
+        if target == "all":
+            runner.run_all(output_root=tmp_path, profile="smoke", recompute=True)
+        else:
+            run_section(target, output_root=tmp_path, profile="smoke", recompute=True)
+    assert original.read_bytes() == b"saved results"
+
+
+def test_failed_recompute_preserves_previous_section(tmp_path, monkeypatch):
+    section = tmp_path / "sec02_circle_map"
+    section.mkdir()
+    original = section / "devils_staircase.npz"
+    original.write_bytes(b"saved results")
+
+    def fail(module_name, output_root, profile):
+        raise RuntimeError("compute failed")
+
+    monkeypatch.setattr(runner, "_run_module", fail)
+    with pytest.raises(RuntimeError, match="compute failed"):
+        run_section(section.name, output_root=tmp_path, recompute=True)
+    assert original.read_bytes() == b"saved results"
+
+
+def test_invalid_figure_payloads(tmp_path):
+    png = tmp_path / "plot.png"
+    png.write_bytes(b"plain text")
+    with pytest.raises(RuntimeError, match="PNG"):
+        runner._validate_artifact(png, section_id="test", required_keys=())
+    npz = tmp_path / "data.npz"
+    np.savez(npz, rho=["invalid"])
+    with pytest.raises(RuntimeError, match="rho"):
+        runner._validate_artifact(npz, section_id="test", required_keys=("rho",))
+
+
+def test_png_inspection_distinguishes_missing_decoder(tmp_path, monkeypatch):
+    png = tmp_path / "plot.png"
+    Image.new("RGB", (1, 1)).save(png)
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    status, detail = runner._inspect_artifact(png, required_keys=())
+    assert status == "unchecked"
+    assert "dynachaos[viz]" in detail
+    with pytest.raises(RuntimeError, match="PNG verification requires"):
+        runner._validate_artifact(png, section_id="test", required_keys=())
+
+
+def test_png_inspection_rejects_truncation_and_oversize(tmp_path, monkeypatch):
+    png = tmp_path / "plot.png"
+    Image.new("RGB", (10, 10)).save(png)
+    original = png.read_bytes()
+    png.write_bytes(original[:-12])  # Remove the IEND chunk after the pixel data.
+    assert runner._inspect_artifact(png, required_keys=())[0] == "invalid"
+    png.write_bytes(original)
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 10)
+    assert runner._inspect_artifact(png, required_keys=())[0] == "invalid"

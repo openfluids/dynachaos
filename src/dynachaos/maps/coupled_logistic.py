@@ -491,8 +491,7 @@ def plot_phase_diagram(data):
     fig, axes = plt.subplots(1, 2, figsize=(spec.figsize[0], spec.figsize[1] + 0.25), sharey=True)
     fig.subplots_adjust(wspace=0.18, bottom=0.18)
 
-    asym_cmap = plt.get_cmap(CMAP_SEQUENTIAL).copy()
-    asym_cmap.set_bad(COLORS["offwhite"])
+    asym_cmap = plt.get_cmap(CMAP_SEQUENTIAL).with_extremes(bad=COLORS["offwhite"])
     asym_valid = asym[np.isfinite(asym)]
     asym_vmax = float(np.nanpercentile(asym_valid, 99.0)) if asym_valid.size else 0.2
     asym_vmax = max(asym_vmax, 1e-3)
@@ -526,8 +525,7 @@ def plot_phase_diagram(data):
     cbar0 = add_field_colorbar(fig, im0, axes[0], label=r"$\langle |x-y| \rangle$", pad=0.12)
     cbar0.ax.yaxis.set_label_position("left")
 
-    lyap_cmap = plt.get_cmap(CMAP_DIVERGING).copy()
-    lyap_cmap.set_bad(COLORS["offwhite"])
+    lyap_cmap = plt.get_cmap(CMAP_DIVERGING).with_extremes(bad=COLORS["offwhite"])
     lyap_valid = lyap[np.isfinite(lyap)]
     lyap_lim = float(np.nanpercentile(np.abs(lyap_valid), 99.0)) if lyap_valid.size else 0.1
     lyap_lim = max(lyap_lim, 0.02)

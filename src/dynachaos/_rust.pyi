@@ -3,6 +3,22 @@
 import numpy as np
 import numpy.typing as npt
 
+def rotation_number_tile(
+    omega_min: float,
+    omega_max: float,
+    n_omega: int,
+    k_min: float,
+    k_max: float,
+    n_k: int,
+    n_transient: int = 5000,
+    n_iter: int = 50_000,
+    theta0: float = 0.1,
+) -> npt.NDArray[np.float64]: ...
+def zero_one_k(
+    phi: npt.NDArray[np.float64],
+    c_values: npt.NDArray[np.float64],
+    n_cut: int,
+) -> npt.NDArray[np.float64]: ...
 def diagonal_lines(
     r: npt.NDArray[np.bool_],
     l_min: int = 2,

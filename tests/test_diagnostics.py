@@ -814,6 +814,7 @@ def test_lyapunov_spectrum_convergence_error_is_zero_when_no_checkpoint_reached(
         return_convergence=True,
     )
     assert spectrum.shape == (1,)
+    assert np.isnan(spectrum).all()
     np.testing.assert_array_equal(conv_err, np.zeros(1))
 
 
@@ -1453,3 +1454,17 @@ def test_nonnegative_int_valueerror_on_invalid_cast():
     """nonnegative_int catches ValueError in int() conversion (lines 46-48)."""
     with pytest.raises(ValueError, match="non-negative integer"):
         nonnegative_int(None, name="test")
+
+
+@pytest.mark.parametrize("norm", ["euclidean", "chebyshev"])
+def test_correlation_accepts_numpy_views(norm):
+    from dynachaos.diagnostics.correlation import correlation_integral
+
+    series = np.arange(20.0)[::2]
+    radii = np.array([2.1, 0.0, 3.1, 0.0])[::2]
+    np.testing.assert_allclose(correlation_integral(series, radii, norm=norm), [0.2, 0.2])
+    points = np.asfortranarray(np.column_stack((series, series)))
+    np.testing.assert_allclose(
+        correlation_integral(points, radii, norm=norm),
+        correlation_integral(points.copy(), radii.copy(), norm=norm),
+    )

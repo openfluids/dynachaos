@@ -29,12 +29,13 @@ Usage
 -----
     from dynachaos.diagnostics.recurrence import recurrence_matrix, rqa, rqa_from_trajectory
 
-    R = recurrence_matrix(trajectory, eps=0.1)
+    R, eps = recurrence_matrix(trajectory, eps=0.1)
     stats = rqa(R, l_min=2, v_min=2)
     large_stats = rqa_from_trajectory(trajectory, eps=0.1)
 """
 
 import os
+from collections import Counter
 from dataclasses import dataclass
 
 import numpy as np
@@ -220,37 +221,23 @@ def _line_lengths(mask, min_length):
     return lengths
 
 
-def _rqa_from_line_lengths(total_points, recurrent_all, recurrent_upper, diag_lens, vert_lens):
-    RR = recurrent_all / total_points
-
-    if diag_lens:
-        diag_lens_array = np.asarray(diag_lens, dtype=int)
-        diag_sum = np.sum(diag_lens_array)
-        DET = diag_sum / recurrent_upper if recurrent_upper > 0 else 0.0
-        L = np.mean(diag_lens_array)
-        Lmax = np.max(diag_lens_array)
-        unique, counts = np.unique(diag_lens_array, return_counts=True)
-        probs = counts / np.sum(counts)
-        ENTR = -np.sum(probs * np.log(probs))
-    else:
-        DET, L, Lmax, ENTR = 0.0, 0.0, 0, 0.0
-
-    if vert_lens:
-        vert_lens_array = np.asarray(vert_lens, dtype=int)
-        vert_sum = np.sum(vert_lens_array)
-        LAM = vert_sum / recurrent_all if recurrent_all > 0 else 0.0
-        TT = np.mean(vert_lens_array)
-    else:
-        LAM, TT = 0.0, 0.0
-
+def _rqa_from_histograms(total_points, recurrent_all, recurrent_upper, diagonal, vertical):
+    """At most N distinct lengths occur in a trajectory of length N."""
+    diag_sum = sum(length * count for length, count in diagonal.items())
+    vert_sum = sum(length * count for length, count in vertical.items())
+    entropy = 0.0
+    if diagonal:
+        counts = np.array([diagonal[k] for k in sorted(diagonal)])
+        probs = counts / counts.sum()
+        entropy = -np.sum(probs * np.log(probs))
     return {
-        "RR": float(RR),
-        "DET": float(DET),
-        "LAM": float(LAM),
-        "L": float(L),
-        "TT": float(TT),
-        "ENTR": float(ENTR),
-        "Lmax": int(Lmax),
+        "RR": recurrent_all / total_points,
+        "DET": float(diag_sum / recurrent_upper) if recurrent_upper else 0.0,
+        "LAM": float(vert_sum / recurrent_all) if recurrent_all else 0.0,
+        "L": float(diag_sum / diagonal.total()) if diagonal else 0.0,
+        "TT": float(vert_sum / vertical.total()) if vertical else 0.0,
+        "ENTR": float(entropy),
+        "Lmax": int(max(diagonal, default=0)),
     }
 
 
@@ -279,12 +266,12 @@ def rqa(R, l_min=2, v_min=2):
     diag_lens = _diagonal_lines(R, l_min)
     vert_lens = _vertical_lines(R, v_min)
     n_recurrent_upper = (n_recurrent_all - int(np.trace(R))) // 2
-    return _rqa_from_line_lengths(
+    return _rqa_from_histograms(
         R.shape[0] * R.shape[0],
         n_recurrent_all,
         n_recurrent_upper,
-        list(diag_lens),
-        list(vert_lens),
+        Counter(diag_lens),
+        Counter(vert_lens),
     )
 
 
@@ -330,7 +317,9 @@ def _threshold_from_recurrence_percentile(X, metric, percentile):
     return float(np.percentile(np.repeat(positive_dists, 2), percentile))
 
 
-def _trajectory_rqa_scan(X, eps, metric, percentile, l_min, v_min, theiler=0):
+def _trajectory_rqa_scan(
+    X, eps, metric, percentile, l_min, v_min, theiler=0, *, return_counts=False
+):
     X = finite_trajectory(X, name="X")
     eps, percentile = _validate_recurrence_threshold(eps, percentile)
     l_min = positive_int(l_min, "l_min")
@@ -345,14 +334,19 @@ def _trajectory_rqa_scan(X, eps, metric, percentile, l_min, v_min, theiler=0):
 
     N = X.shape[0]
     recurrent_upper = 0
+    diagonal = Counter()
     diag_lens = []
     for k in range(1, N):
         recurrent = _paired_distances(X[:-k], X[k:], metric) <= eps
         if k <= theiler:
             recurrent = np.zeros_like(recurrent, dtype=bool)
         recurrent_upper += int(np.sum(recurrent))
-        diag_lens.extend(_line_lengths(recurrent, l_min))
+        lengths = _line_lengths(recurrent, l_min)
+        diagonal.update(lengths)
+        if return_counts:
+            diag_lens.extend(lengths)
 
+    vertical = Counter()
     vert_lens = []
     recurrent_all = 0
     rows = np.arange(N)
@@ -361,19 +355,25 @@ def _trajectory_rqa_scan(X, eps, metric, percentile, l_min, v_min, theiler=0):
         if theiler > 0:
             recurrent = np.logical_and(recurrent, np.abs(rows - j) > theiler)
         recurrent_all += int(np.sum(recurrent))
-        vert_lens.extend(_line_lengths(recurrent, v_min))
+        lengths = _line_lengths(recurrent, v_min)
+        vertical.update(lengths)
+        if return_counts:
+            vert_lens.extend(lengths)
 
     if theiler == 0:
         recurrent_all = N + 2 * recurrent_upper
-    stats = _rqa_from_line_lengths(N * N, recurrent_all, recurrent_upper, diag_lens, vert_lens)
+    stats = _rqa_from_histograms(N * N, recurrent_all, recurrent_upper, diagonal, vertical)
     details = {
         "eps": float(eps),
         "theiler": int(theiler),
-        "diagonal_lengths": np.asarray(diag_lens, dtype=int),
-        "vertical_lengths": np.asarray(vert_lens, dtype=int),
+        "n_diagonal": diagonal.total(),
+        "n_vertical": vertical.total(),
         "data_length": int(N),
         "data_shape": tuple(int(v) for v in X.shape),
     }
+    if return_counts:
+        details["diagonal_lengths"] = np.asarray(diag_lens, dtype=int)
+        details["vertical_lengths"] = np.asarray(vert_lens, dtype=int)
     return stats, details
 
 
@@ -390,9 +390,9 @@ def rqa_from_trajectory(
     if return_metadata:
         warnings = []
         unresolved = []
-        if details["diagonal_lengths"].size == 0:
+        if not details["n_diagonal"]:
             warnings.append("no diagonal lines at or above l_min")
-        if details["vertical_lengths"].size == 0:
+        if not details["n_vertical"]:
             warnings.append("no vertical lines at or above v_min")
         metadata = ReliabilityRecord(
             method_name="rqa_from_trajectory",
