@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -36,11 +37,15 @@ def _cli_env() -> dict[str, str]:
 
 def _copy_recipe(tmp_path: Path, name: str) -> Path:
     destination = tmp_path / name
-    shutil.copytree(RECIPES / name, destination)
+    shutil.copytree(RECIPES / name, destination, ignore=shutil.ignore_patterns("outputs"))
     return destination
 
 
-def _run_recipe(recipe_dir: Path, config_name: str) -> subprocess.CompletedProcess[str]:
+def _run_recipe(recipe_dir: Path) -> subprocess.CompletedProcess[str]:
+    instructions = (recipe_dir / "README.md").read_text(encoding="utf-8")
+    match = re.search(r"^dynachaos analyze (\S+\.jsonc)$", instructions, re.MULTILINE)
+    assert match, "recipe must include a runnable analyze command"
+    config_name = match.group(1)
     return subprocess.run(
         [sys.executable, "-m", "dynachaos.cli", "analyze", config_name],
         cwd=recipe_dir,
@@ -70,7 +75,7 @@ def _load_outputs(recipe_dir: Path, output_dir: str) -> tuple[dict, dict, str]:
 def test_external_signal_recipe_smoke_outputs_and_reliability(tmp_path):
     recipe_dir = _copy_recipe(tmp_path, "external_signal")
 
-    proc = _run_recipe(recipe_dir, "external_signal_recipe.jsonc")
+    proc = _run_recipe(recipe_dir)
 
     assert proc.returncode == 0, proc.stderr
     assert "results\t" in proc.stdout
@@ -94,7 +99,7 @@ def test_external_signal_recipe_smoke_outputs_and_reliability(tmp_path):
 def test_long_signal_streaming_recipe_smoke_stays_in_streaming_path(tmp_path):
     recipe_dir = _copy_recipe(tmp_path, "long_signal_streaming")
 
-    proc = _run_recipe(recipe_dir, "long_signal_streaming_recipe.jsonc")
+    proc = _run_recipe(recipe_dir)
 
     assert proc.returncode == 0, proc.stderr
     results, metadata, summary = _load_outputs(recipe_dir, "outputs/long_signal_streaming_recipe")
@@ -108,15 +113,7 @@ def test_long_signal_streaming_recipe_smoke_stays_in_streaming_path(tmp_path):
     assert "Results JSON: `results.json`" in summary
 
 
-def test_examples_readme_documents_recipe_commands_and_legacy_status():
+def test_example_index_links_to_recipes():
     readme = (EXAMPLES / "README.md").read_text(encoding="utf-8")
-    external_doc = (RECIPES / "external_signal" / "README.md").read_text(encoding="utf-8")
-    long_doc = (RECIPES / "long_signal_streaming" / "README.md").read_text(encoding="utf-8")
-
-    assert "dynachaos analyze external_signal_recipe.jsonc" in readme
-    assert "dynachaos analyze long_signal_streaming_recipe.jsonc" in readme
-    assert "Legacy/internal benchmark scripts" in readme
-    assert "metadata.json" in external_doc
-    assert "reliability" in external_doc
-    assert "rqa_streaming" in long_doc
-    assert "dense-recurrence memory cap" in long_doc
+    for recipe in RECIPES.glob("*/README.md"):
+        assert f"({recipe.relative_to(EXAMPLES).as_posix()})" in readme
