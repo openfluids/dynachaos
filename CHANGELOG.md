@@ -5,13 +5,25 @@ reconstructed from git history. 0.4.0 is the first public release.
 
 ## Unreleased
 
-## 0.4.2 — 2026-11-14
+## 0.4.3 — 2026-12-30
 
 ### Added
 
-- Ensemble spread in linear units, with a finite-time growth rate, a bootstrap
-  interval over runs, and peak amplification against a permutation null.
-  Ensembles accept float16, float32, float64, and integers exactly representable in float64.
+- Added `ensemble_growth` to measure the finite-time growth of ensemble
+  spread. It reports a growth rate, a bootstrap interval over runs, and
+  peak amplification compared with a permutation baseline.
+  Ensembles accept float16, float32, float64, and integers exactly
+  representable in float64.
+
+### Fixed
+
+- Corrected the logistic lattice Jacobian on one- and two-site periodic rings.
+  The Python and Rust kernels now add both neighbour contributions when
+  they refer to the same site.
+
+## 0.4.2 — 2026-11-14
+
+### Added
 
 - The paper page computes the devil's staircase live: the rotation number
   rho(A) is drawn in the browser at a drive frequency D the reader sets with a
