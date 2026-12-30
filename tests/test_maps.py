@@ -1294,6 +1294,20 @@ def test_cml_step_logistic_batch_matches_rowwise_update():
     np.testing.assert_allclose(batch, rowwise)
 
 
+@pytest.mark.parametrize("n", [1, 2, 3])
+def test_cml_jacobian_matches_periodic_step_on_short_rings(n):
+    x = np.linspace(0.2, 0.4, n)
+    a, eps = 1.9, 0.2
+    h = 1e-6
+    columns = []
+    for dx in h * np.eye(n):
+        plus = cml_step_logistic(x + dx, a, eps)
+        minus = cml_step_logistic(x - dx, a, eps)
+        columns.append((plus - minus) / (2 * h))
+    jacobian = cml_jacobian_subblock_logistic(x, a, eps, n)
+    np.testing.assert_allclose(jacobian, np.column_stack(columns), rtol=0, atol=1e-9)
+
+
 def test_cml_jacobian_subblock_logistic_matches_manual_matrix():
     x = np.array([0.1, -0.2, 0.3, -0.4])
     a = 1.5

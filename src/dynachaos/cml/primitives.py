@@ -117,12 +117,13 @@ def cml_jacobian_subblock_logistic(x, a, eps, L):
     J = np.zeros((L, L))
     for i in range(L):
         J[i, i] = (1.0 - eps) * dfx[i]
+        # Both neighbours coincide for N <= 2 and coincide with i for N = 1.
         i_left = (i - 1) % N
         if 0 <= i_left < L:
-            J[i, i_left] = (eps / 2.0) * dfx[i_left]
+            J[i, i_left] += (eps / 2.0) * dfx[i_left]
         i_right = (i + 1) % N
         if 0 <= i_right < L:
-            J[i, i_right] = (eps / 2.0) * dfx[i_right]
+            J[i, i_right] += (eps / 2.0) * dfx[i_right]
     return J
 
 

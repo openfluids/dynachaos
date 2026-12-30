@@ -24,14 +24,15 @@ pub fn cml_jacobian_logistic(x: &[f64], a: f64, eps: f64, l: usize) -> Result<Ve
         let row = i * l;
         jacobian[row + i] = diagonal_scale * logistic_derivative(x[i], a);
 
+        // Accumulate overlapping stencil entries on one- and two-site rings.
         let i_left = if i == 0 { n - 1 } else { i - 1 };
         if i_left < l {
-            jacobian[row + i_left] = off_diagonal_scale * logistic_derivative(x[i_left], a);
+            jacobian[row + i_left] += off_diagonal_scale * logistic_derivative(x[i_left], a);
         }
 
         let i_right = (i + 1) % n;
         if i_right < l {
-            jacobian[row + i_right] = off_diagonal_scale * logistic_derivative(x[i_right], a);
+            jacobian[row + i_right] += off_diagonal_scale * logistic_derivative(x[i_right], a);
         }
     }
 
@@ -204,6 +205,14 @@ pub fn cml_spacetime_tile(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jacobian_accumulates_coincident_periodic_neighbours() {
+        let j = cml_jacobian_logistic(&[0.25], 2.0, 0.25, 1).unwrap();
+        assert_eq!(j, vec![-1.0]);
+        let j = cml_jacobian_logistic(&[0.25, -0.5], 2.0, 0.25, 2).unwrap();
+        assert_eq!(j, vec![-0.75, 0.5, -0.25, 1.5]);
+    }
 
     // Expected values produced once from `simulate_cml`
     // (`src/dynachaos/cml/spatiotemporal.py:70`) at n_transient = 10,

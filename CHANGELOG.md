@@ -5,6 +5,12 @@ reconstructed from git history. 0.4.0 is the first public release.
 
 ## Unreleased
 
+### Fixed
+
+- Corrected the logistic lattice Jacobian on one- and two-site periodic rings.
+  The Python and Rust kernels now add both neighbour contributions when
+  they refer to the same site.
+
 ## 0.4.2 — 2026-11-14
 
 ### Added
