@@ -1,11 +1,4 @@
-"""Checks on the page assembly in ``scripts/build_paper.py``.
-
-These exist because a whole class of defect here is invisible: the build
-succeeds, the page renders, every link resolves -- and the text still names the
-wrong figure. 52 references pointed at a figure one place off from the one they
-named, and survived every build, because nothing compared the number in the
-sentence against the number in the caption.
-"""
+"""Check paper assembly, reference numbering and the figure gallery."""
 
 import importlib.util
 import json
@@ -13,6 +6,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "build_paper.py"
@@ -514,3 +509,39 @@ def test_the_lede_comes_from_the_sitelede_macro_when_the_manuscript_defines_one(
     )
     assert extract_meta(tex)["lede"] == "Kaneko\u2019s papers, recomputed."
     assert extract_meta(tex.split("\n", 1)[1])["lede"] == "We investigate whether it holds."
+
+
+def test_gallery_uses_source_numbers_on_clean_and_repeat_builds(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    import build_gallery
+
+    monkeypatch.setattr(build_gallery, "SITE", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["build_gallery.py"])
+    assert build_gallery.main() == 0
+    html = (tmp_path / "gallery.html").read_text()
+    assert len(set(re.findall(r"<h2>(.*?)</h2>", html))) == 11
+    assert sorted(map(int, re.findall(r"<small>Figure (\d+)</small>", html))) == list(range(2, 39))
+    for prefix, suffix in [("full", "png"), ("thumbs", "webp")]:
+        paths = re.findall(rf'"({prefix}/[^"]+\.{suffix})"', html)
+        assert len(set(paths)) == 39
+        assert all((tmp_path / path).is_file() for path in paths)
+    (tmp_path / "index.html").write_text("stale page")
+    assert build_gallery.main() == 0
+    assert (tmp_path / "gallery.html").read_text() == html
+
+
+def test_build_tools_clean_up_after_failure(tmp_path, monkeypatch):
+    module = _load()
+    monkeypatch.setattr(module.shutil, "which", lambda name: name)
+    monkeypatch.setattr(module.tempfile, "tempdir", str(tmp_path))
+
+    def fail(cmd, **kwargs):
+        return subprocess.CompletedProcess(cmd, 1, stderr="test failure")
+
+    monkeypatch.setattr(module.subprocess, "run", fail)
+    source = tmp_path / "paper.tex"
+    source.write_text("example")
+    with pytest.raises(SystemExit, match="pandoc failed"):
+        module.run_pandoc(source)
+    assert module.minify_js("// comment\nlet a = 1;") == "let a = 1;"
+    assert list(tmp_path.iterdir()) == [source]

@@ -275,6 +275,7 @@ chromeArgs = [
   "--disable-gpu",
   "--no-sandbox",
   "--no-first-run",
+  "--disable-extensions",
   "--enable-blink-features=PrefersReducedData",
   `--user-data-dir=${profile}`,
   `--remote-debugging-port=${cdpPort}`,
@@ -812,6 +813,8 @@ try {
     }),
   );
 
+  // A background tab pauses the tile queue. Keep the view under test in front.
+  await send("Page.bringToFront");
   const sBeforeView = await stats();
   if (sBeforeView && (await ev(`!!${F}._live && typeof ${F}._live.setView === "function"`))) {
     await ev(`(${F}._live.setView({ omegaMin: 0, omegaMax: 0.3, kMin: 0, kMax: 0.15 }), true)`);
@@ -3416,7 +3419,7 @@ try {
   await waitFor("document.readyState === 'complete'", PAGE_READY_MS);
 
   const galleryHeaderReport = await ev(`(() => {
-    const a = document.querySelector(".header a[href='index.html']");
+    const a = document.querySelector("nav a[href='index.html']");
     if (!a) return { found: false };
     return {
       found: true,
@@ -3431,7 +3434,7 @@ try {
       galleryHeaderReport &&
       galleryHeaderReport.found &&
       galleryHeaderReport.href === "index.html" &&
-      galleryHeaderReport.text === "back to the paper" &&
+      /back to the paper/i.test(galleryHeaderReport.text) &&
       paperFooterLink &&
       paperFooterLink.href === "gallery.html" &&
       paperFooterLink.text === "Figure index"
@@ -3439,60 +3442,30 @@ try {
     JSON.stringify({ galleryHeaderReport, paperFooterLink }),
   );
 
-  // ---- gallery alt text: every .card-image has caption alt, lightbox keeps alt empty until set ----
+  // The visible caption names the link. Only the full-size image repeats it as alt text.
   const galleryAltReport = await ev(`(() => {
-    const cards = Array.from(document.querySelectorAll(".card"));
-    if (cards.length === 0) return { ok: false, reason: "no cards found" };
-    let matched = 0;
-    const mismatched = [];
-    for (const card of cards) {
-      const img = card.querySelector(".card-image");
-      const cap = card.querySelector(".card-caption");
-      const fn = card.querySelector(".card-filename");
-      if (!img || !cap || !fn) {
-        mismatched.push({ reason: "missing elements in card" });
-        continue;
-      }
-      const alt = img.getAttribute("alt");
-      const captionText = (cap.textContent || "").trim();
-      const filenameText = (fn.textContent || "").trim();
-      if (!alt || alt === filenameText || alt !== captionText) {
-        mismatched.push({ alt, captionText, filenameText });
-      } else {
-        matched++;
-      }
-    }
-    const lbImg = document.getElementById("lightbox-image");
-    const lbInitialAlt = lbImg ? lbImg.getAttribute("alt") : null;
-
-    let lbSetAlt = null;
-    if (cards.length > 0 && lbImg) {
-      cards[0].click();
-      lbSetAlt = lbImg.getAttribute("alt");
-      const closeBtn = document.querySelector(".lightbox-close");
-      if (closeBtn) closeBtn.click();
-    }
-
-    const firstCardCap = (cards[0]?.querySelector(".card-caption")?.textContent || "").trim();
-    const ok = Boolean(
-      mismatched.length === 0 &&
-      matched === cards.length &&
-      lbInitialAlt === "" &&
-      lbSetAlt === firstCardCap
-    );
-    return {
-      ok,
-      total: cards.length,
-      matched,
-      mismatched: mismatched.slice(0, 3),
-      lbInitialAlt,
-      lbSetAlt,
-      firstCardCap,
-    };
+    const cards = [...document.querySelectorAll("a.card")];
+    const viewer = document.querySelector("dialog");
+    const image = viewer?.querySelector("img");
+    if (!image || !cards.length) return { ok: false, reason: "missing viewer or cards" };
+    const invalid = cards.filter(card => {
+      const caption = card.querySelector("span")?.textContent.trim();
+      return !caption || caption.endsWith(".png") || !card.href.endsWith(".png") ||
+        card.querySelector("img")?.getAttribute("alt") !== "";
+    });
+    const first = cards[0];
+    first.focus();
+    first.click();
+    const opened = viewer.open && image.src === first.href &&
+      image.alt === first.querySelector("span")?.textContent &&
+      document.activeElement === viewer.querySelector("button");
+    viewer.querySelector("button")?.click();
+    const closed = !viewer.open && document.activeElement === first;
+    return { ok: !invalid.length && opened && closed, invalid: invalid.length, opened, closed };
   })()`);
 
   check(
-    "every .card-image has alt matching card-caption differing from filename and lightbox keeps alt empty until set",
+    "gallery links have captions and the full-size viewer restores keyboard focus",
     galleryAltReport.ok,
     JSON.stringify(galleryAltReport),
   );

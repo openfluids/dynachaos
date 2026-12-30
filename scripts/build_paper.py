@@ -357,20 +357,21 @@ def run_pandoc(source: Path) -> tuple[str, list[str]]:
     if n_tabx:
         print(f"  rewrote {n_tabx} tabularx environments as tabular")
     patched, n_anchor = anchor_labels(raw_tex)
-    staged = Path(tempfile.mkdtemp(prefix="dynachaos-paper-")) / source.name
-    staged.write_text(patched, encoding="utf-8")
-    print(f"  anchored {n_anchor} labelled equations and tables")
+    with tempfile.TemporaryDirectory(prefix="dynachaos-paper-") as directory:
+        staged = Path(directory) / source.name
+        staged.write_text(patched, encoding="utf-8")
+        print(f"  anchored {n_anchor} labelled equations and tables")
 
-    cmd = [
-        "pandoc", str(staged), "-f", "latex", "-t", "html5",
-        "--mathml", "--citeproc", "--section-divs", "--wrap=none",
-        # every author-year links to its own bibliography entry, as hyperref does
-        "-M", "link-citations=true", "-M", "link-bibliography=true",
-        "--resource-path", str(source.parent),
-    ]  # fmt: skip
-    if bib.exists():
-        cmd += ["--bibliography", str(bib)]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+        cmd = [
+            "pandoc", str(staged), "-f", "latex", "-t", "html5",
+            "--mathml", "--citeproc", "--section-divs", "--wrap=none",
+            # every author-year links to its own bibliography entry, as hyperref does
+            "-M", "link-citations=true", "-M", "link-bibliography=true",
+            "--resource-path", str(source.parent),
+        ]  # fmt: skip
+        if bib.exists():
+            cmd += ["--bibliography", str(bib)]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
         raise SystemExit(f"pandoc failed:\n{proc.stderr}")
     for line in proc.stderr.splitlines():
@@ -976,10 +977,17 @@ def thumb_dims() -> dict[str, tuple[int, int]]:
     return out
 
 
+def paper_image_numbers(body: str) -> dict[tuple[str, str], int]:
+    """The program diagram is Figure 1 even though it appears last on the page."""
+    images = (IMG_RE.search(block) for block in FIG_RE.findall(body))
+    return {image.groups(): n for n, image in enumerate(filter(None, images), start=2)}
+
+
 def transform(
     body: str, eq_tags: list[str] | None = None
 ) -> tuple[str, list[tuple[int, str, str, str]]]:
     """Rewrite pandoc output into the page's own figure, table and heading shapes."""
+    image_numbers = paper_image_numbers(body)
     dims = thumb_dims()
     stats: dict[str, object] = {
         "interactive": 0,
@@ -1016,29 +1024,15 @@ def transform(
             stats["snippets_present"] += 1
         else:
             stats["snippets_missing"].append(f"{section}/{name}")
-        return figure_block(fig_id, section, name, caption, dims)
+        number = image_numbers[section, name]
+        block = figure_block(fig_id, section, name, caption, dims)
+        return block.replace(
+            "<figcaption>", f'<figcaption><span class="num">Figure {number}.</span> ', 1
+        ).replace("<figure ", f'<figure data-fignum="{number}" ', 1)
 
     body = FIG_RE.sub(do_figure, body)
     body = TABLE_RE.sub(lambda m: f'<div class="table-wrap">{m.group(0)}</div>', body)
 
-    # Number the figures so a reader can name what they are looking at, and so
-    # that a number cited from this page means the same figure in the
-    # manuscript. The page shows the programme-arc figure last for design
-    # reasons, but the manuscript calls it Figure 1, so its number is reserved
-    # here and the figures that follow it in the manuscript start at 2. Page
-    # order and manuscript order agree once that one figure is set aside.
-    arc_fignum = 1
-    fig_no = arc_fignum
-
-    def number_figure(match: re.Match[str]) -> str:
-        nonlocal fig_no
-        block = match.group(0)
-        fig_no += 1
-        return block.replace(
-            "<figcaption>", f'<figcaption><span class="num">Figure {fig_no}.</span> ', 1
-        ).replace("<figure ", f'<figure data-fignum="{fig_no}" ', 1)
-
-    body = FIG_RE.sub(number_figure, body)
     if PROGRAM_ARC_SLOT in body:
         arc_caption = stats.get("arc_caption")
         if not arc_caption:
@@ -1046,9 +1040,7 @@ def transform(
                 "could not find the fig:program_map caption in the manuscript body "
                 "to build the timeline figure"
             )
-        body = body.replace(
-            PROGRAM_ARC_SLOT, program_arc("fig:program_map", arc_caption, arc_fignum), 1
-        )
+        body = body.replace(PROGRAM_ARC_SLOT, program_arc("fig:program_map", arc_caption, 1), 1)
 
     # Keep pandoc's ids verbatim: they are the manuscript's own \label anchors,
     # and every internal cross-reference in the text points at them.
@@ -1141,7 +1133,7 @@ def transform(
     body, folded = fold_back_matter(body)
     print(
         f"  figures: {stats['interactive']} interactive, {stats['static']} static "
-        f"(numbered 1-{fig_no})"
+        f"(numbered 1-{len(image_numbers) + 1})"
     )
     if stats["dropped"]:
         print(f"  DROPPED (pandoc could not convert): {', '.join(stats['dropped'])}")
@@ -1342,17 +1334,17 @@ def minify_css(css: str) -> str:
 
 def minify_js(js_code: str) -> str:
     if shutil.which("bun"):
-        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as fin:
-            fin.write(js_code)
-            fin.flush()
-            with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as fout:
-                res = subprocess.run(
-                    ["bun", "build", fin.name, "--minify", "--outfile", fout.name],
-                    capture_output=True,
-                    text=True,
-                )
-                if res.returncode == 0:
-                    return Path(fout.name).read_text(encoding="utf-8").strip()
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "app.js"
+            output = Path(directory) / "app.min.js"
+            source.write_text(js_code, encoding="utf-8")
+            result = subprocess.run(
+                ["bun", "build", source, "--minify", "--outfile", output],
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode == 0:
+                return output.read_text(encoding="utf-8").strip()
     lines = []
     for line in js_code.splitlines():
         line = line.strip()
@@ -1512,18 +1504,16 @@ def copy_and_subset_fonts(body: str, src_dir: Path, dst_dir: Path) -> int:
             try:
                 from fontTools.subset import main as subset_main
 
-                with tempfile.NamedTemporaryFile(suffix=".woff2", delete=False) as tmp:
-                    tmp_path = Path(tmp.name)
-                args = [
-                    str(face),
-                    f"--unicodes={face_unicodes}",
-                    "--flavor=woff2",
-                    "--layout-features=*",
-                    f"--output-file={tmp_path}",
-                ]
-                subset_main(args)
-                if tmp_path.exists() and tmp_path.stat().st_size > 0:
-                    shutil.copy2(tmp_path, dst)
+                subset_main(
+                    [
+                        str(face),
+                        f"--unicodes={face_unicodes}",
+                        "--flavor=woff2",
+                        "--layout-features=*",
+                        f"--output-file={dst}",
+                    ]
+                )
+                if dst.stat().st_size:
                     count += 1
                     continue
             except Exception:
