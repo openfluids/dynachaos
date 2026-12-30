@@ -12,7 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from dynachaos.diagnostics._validation import finite_positive_scalar, positive_int
+from dynachaos.diagnostics._validation import finite_positive_scalar, positive_int, real_float64
 
 __all__ = ["EnsembleGrowthResult", "ensemble_growth"]
 
@@ -135,18 +135,7 @@ def ensemble_growth(
         "accepted dtypes are integers exactly representable in float64, float16, float32, float64"
     )
     try:
-        input_values = np.asarray(ensemble)
-        dtype = input_values.dtype
-        if dtype.kind not in "iu" and not (dtype.kind == "f" and dtype.itemsize <= 8):
-            raise ValueError(shape_message)
-        if dtype.kind in "iu":
-            # Only integers outside float64's consecutive range need checking.
-            large = input_values > 2**53
-            if dtype.kind == "i":
-                large |= input_values < -(2**53)
-            if any(int(value) != float(value) for value in input_values[large]):
-                raise ValueError(shape_message)
-        values = np.asarray(input_values, dtype=np.float64)
+        values = real_float64(ensemble)
     except (TypeError, ValueError) as exc:
         raise ValueError(shape_message) from exc
     if values.ndim not in (2, 3) or any(size == 0 for size in values.shape):

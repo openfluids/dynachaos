@@ -136,3 +136,9 @@ def load_or_compute_payload(
         missing_text = ", ".join(missing)
         raise KeyError(f"Cache {path} is missing required keys after compute: {missing_text}")
     return result
+
+
+def source_file_label(filename: str) -> str:
+    """Use the same source-relative path in figure caches on every platform."""
+    path = Path(filename).resolve()
+    return path.relative_to(path.parents[3]).as_posix()

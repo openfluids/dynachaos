@@ -33,6 +33,7 @@ from scipy.signal import find_peaks
 from scipy.special import zeta
 from scipy.stats import expon, ks_2samp, linregress, norm
 
+from dynachaos.diagnostics._validation import positive_int
 from dynachaos.diagnostics.correlation import fit_power_law_loglog as _shared_fit_power_law_loglog
 from dynachaos.diagnostics.poincare import _auto_delay_from_autocorr, poincare_section
 from dynachaos.diagnostics.recurrence import LaminarLengthsResult, recurrence_matrix
@@ -308,7 +309,7 @@ def pooled_laminar_lengths(
     scalar oracle series. Laminar detection itself is delegated unchanged to
     :func:`detect_laminar_phases`.
     """
-    n_runs = _positive_int(n_runs, "n_runs")
+    n_runs = positive_int(n_runs, "n_runs")
     rng = np.random.default_rng(seed)
     lengths = []
     for run_seed in rng.integers(0, np.iinfo(np.uint32).max, size=n_runs, dtype=np.uint32):
@@ -339,7 +340,7 @@ def fit_power_law_mle(lengths, *, discrete=None, min_tail=None, drop_final_censo
     discrete = bool(discrete)
     if min_tail is None:
         min_tail = max(3, int(np.ceil(np.sqrt(data.size))))
-    min_tail = _positive_int(min_tail, "min_tail")
+    min_tail = positive_int(min_tail, "min_tail")
     if min_tail > data.size:
         raise ValueError("min_tail must not exceed the number of observations")
 
@@ -379,7 +380,7 @@ def powerlaw_gof(lengths, *, fit=None, n_bootstrap=100, rng=None):
     """
     data = _positive_observations(lengths)
     fit = fit_power_law_mle(data) if fit is None else fit
-    n_bootstrap = _positive_int(n_bootstrap, "n_bootstrap")
+    n_bootstrap = positive_int(n_bootstrap, "n_bootstrap")
     rng = np.random.default_rng(rng)
 
     below_tail = data[data < fit.x_min]
@@ -407,7 +408,7 @@ def powerlaw_alpha_ci(lengths, *, fit=None, n_bootstrap=200, confidence=0.95, rn
     """Bootstrap confidence interval for the signed CSN tail exponent alpha."""
     data = _positive_observations(lengths)
     fit = fit_power_law_mle(data) if fit is None else fit
-    n_bootstrap = _positive_int(n_bootstrap, "n_bootstrap")
+    n_bootstrap = positive_int(n_bootstrap, "n_bootstrap")
     confidence = float(confidence)
     if not np.isfinite(confidence) or not 0.0 < confidence < 1.0:
         raise ValueError("confidence must be between 0 and 1")
@@ -613,7 +614,7 @@ def extrema_return_map(x, *, kind="max", prominence=None, distance=None):
     if prominence is not None:
         prominence = _finite_nonnegative_float(prominence, "prominence")
     if distance is not None:
-        distance = _positive_int(distance, "distance")
+        distance = positive_int(distance, "distance")
     indices, _ = find_peaks(peak_source, prominence=prominence, distance=distance)
     values = series[indices].astype(np.float64)
     if values.size < 2:
@@ -633,7 +634,7 @@ def extrema_return_map(x, *, kind="max", prominence=None, distance=None):
 def near_diagonal_tangent_channel(points, *, percentile=10.0, min_points=3):
     """Extract a near-diagonal return-map channel using a distance percentile."""
     points = np.asarray(points, dtype=np.float64)
-    min_points = _positive_int(min_points, "min_points")
+    min_points = positive_int(min_points, "min_points")
     if points.ndim != 2 or points.shape[1] != 2:
         raise ValueError("points must have shape (n, 2)")
     if points.shape[0] < min_points:
@@ -761,7 +762,7 @@ def _detect_laminar_recurrence(series, eps, percentile, v_min):
 def _detect_laminar_period(series, eps, period, percentile):
     if period is None:
         period = _auto_delay_from_autocorr(series)
-    period = _positive_int(period, "period")
+    period = positive_int(period, "period")
     if period >= series.size:
         raise ValueError("period must be shorter than x")
 
@@ -776,7 +777,7 @@ def _detect_laminar_period(series, eps, period, percentile):
 def _detect_laminar_variance(series, eps, window, percentile):
     if window is None:
         window = _auto_delay_from_autocorr(series)
-    window = _positive_int(window, "window")
+    window = positive_int(window, "window")
     if window > series.size:
         raise ValueError("window must be no longer than x")
 
@@ -873,18 +874,6 @@ def _finite_nonnegative_float(value, name):
     return value
 
 
-def _positive_int(value, name):
-    if isinstance(value, (bool, np.bool_)):
-        raise ValueError(f"{name} must be a positive integer")
-    try:
-        value_int = int(value)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} must be a positive integer") from exc
-    if value_int != value or value_int < 1:
-        raise ValueError(f"{name} must be a positive integer")
-    return value_int
-
-
 def _continuous_power_law_alpha(tail, x_min):
     denominator = np.sum(np.log(tail) - np.log(x_min))
     if denominator <= 0.0:
@@ -926,7 +915,7 @@ def _bounded_histogram_bin_edges(values, *, max_bins=512):
         width = abs(data_min) * 0.5 if data_min != 0.0 else 0.5
         return np.array([data_min - width, data_max + width], dtype=np.float64)
 
-    max_bins = _positive_int(max_bins, "max_bins")
+    max_bins = positive_int(max_bins, "max_bins")
     q25, q75 = np.percentile(data, [25.0, 75.0])
     iqr = q75 - q25
     data_range = data_max - data_min

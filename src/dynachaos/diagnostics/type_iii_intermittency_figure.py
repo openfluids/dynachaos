@@ -10,13 +10,13 @@ from dynachaos.diagnostics.intermittency import (
     powerlaw_gof,
     reinjection_Mx,
 )
-from dynachaos.io.paths import safe_load, section_dir
+from dynachaos.io.paths import safe_load, section_dir, source_file_label
 
 SECTION_ID = "sec12_intermittency"
 FIG_DIR = section_dir(SECTION_ID)
 OUTPUT_NPZ = FIG_DIR / "type_iii_intermittency.npz"
 OUTPUT_PNG = FIG_DIR / "type_iii_intermittency.png"
-_THIS_FILE = Path(__file__).resolve()
+
 
 REQUIRED_KEYS = (
     "schema_version",
@@ -91,7 +91,7 @@ def compute(
 
     payload = {
         "schema_version": np.array([2], dtype=np.int64),
-        "source_file": np.array([_source_file_label()]),
+        "source_file": np.array([source_file_label(__file__)]),
         "seed": np.array([seed], dtype=np.int64),
         "eps": np.array([eps], dtype=np.float64),
         "a": np.array([a], dtype=np.float64),
@@ -280,18 +280,6 @@ def _escape_episodes(reinjection_points, *, eps, a, escape_threshold, max_steps=
         np.asarray(laminar_mask, dtype=np.bool_),
         np.asarray(laminar_lengths, dtype=np.int64),
     )
-
-
-def _source_file_label():
-    # as_posix(), not str(): this label is written into the .npz payload as
-    # provenance, so it is data rather than a filesystem operation. str() would
-    # render it with the OS separator and a cache generated on Windows would
-    # record "src\\dynachaos\\..." while every other platform records
-    # "src/dynachaos/...", making the metadata non-portable.
-    try:
-        return _THIS_FILE.relative_to(_THIS_FILE.parents[3]).as_posix()
-    except ValueError:
-        return _THIS_FILE.name
 
 
 if __name__ == "__main__":

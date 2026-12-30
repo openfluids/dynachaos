@@ -345,6 +345,15 @@ def lyap_color(index: int) -> str:
     return LYAP_COLORS[index % len(LYAP_COLORS)]
 
 
+def even_sample(points, max_points):
+    """Subsample a plot evenly, retaining both endpoints."""
+    points = np.asarray(points)
+    if points.shape[0] <= max_points:
+        return points
+    indices = np.linspace(0, points.shape[0] - 1, max_points, dtype=np.int64)
+    return points[indices]
+
+
 def available_themes() -> tuple[str, ...]:
     """Return available Swiss-style theme IDs."""
     return tuple(_THEMES.keys())

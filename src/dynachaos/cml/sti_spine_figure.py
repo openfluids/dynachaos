@@ -17,13 +17,13 @@ from pathlib import Path
 import numpy as np
 
 from dynachaos.cml.spatiotemporal import model_A_f, simulate_cml
-from dynachaos.io.paths import safe_load, section_dir
+from dynachaos.io.paths import safe_load, section_dir, source_file_label
 
 SECTION_ID = "sec12_intermittency"
 FIG_DIR = section_dir(SECTION_ID)
 OUTPUT_NPZ = FIG_DIR / "sti_spine.npz"
 OUTPUT_PNG = FIG_DIR / "sti_spine.png"
-_THIS_FILE = Path(__file__).resolve()
+
 
 SCHEMA_VERSION = 5  # 5: no tail fit when all tail lengths are equal; 4: KS at support values
 TURBULENT_ONSET_FRACTION = 0.001
@@ -237,7 +237,7 @@ def compute(
 
     payload = {
         "schema_version": np.array([SCHEMA_VERSION], dtype=np.int64),
-        "source_file": np.array([_source_file_label()]),
+        "source_file": np.array([source_file_label(__file__)]),
         "seed": np.array([seed], dtype=np.int64),
         "model_a_parameter": np.array([-0.01], dtype=np.float64),
         "display_eps": np.array([display_eps], dtype=np.float64),
@@ -478,18 +478,6 @@ def _periodic_row_runs(row):
     if current:
         lengths.append(current)
     return lengths
-
-
-def _source_file_label():
-    # as_posix(), not str(): this label is written into the .npz payload as
-    # provenance, so it is data rather than a filesystem operation. str() would
-    # render it with the OS separator and a cache generated on Windows would
-    # record "src\\dynachaos\\..." while every other platform records
-    # "src/dynachaos/...", making the metadata non-portable.
-    try:
-        return _THIS_FILE.relative_to(_THIS_FILE.parents[3]).as_posix()
-    except ValueError:
-        return _THIS_FILE.name
 
 
 if __name__ == "__main__":

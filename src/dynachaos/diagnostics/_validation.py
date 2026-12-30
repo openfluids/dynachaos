@@ -5,6 +5,22 @@ from __future__ import annotations
 import numpy as np
 
 
+def real_float64(values):
+    """Reject complex values and lossy conversions before casting."""
+    input_values = np.asarray(values)
+    dtype = input_values.dtype
+    if dtype.kind not in "iu" and not (dtype.kind == "f" and dtype.itemsize <= 8):
+        raise ValueError("expected real values exactly representable as float64")
+    if dtype.kind in "iu":
+        # Only integers outside float64's consecutive range need checking.
+        large = input_values > 2**53
+        if dtype.kind == "i":
+            large |= input_values < -(2**53)
+        if any(int(value) != float(value) for value in input_values[large]):
+            raise ValueError("expected real values exactly representable as float64")
+    return np.asarray(input_values, dtype=np.float64)
+
+
 def finite_series_1d(x, *, name="x"):
     """Return a flattened finite float64 series."""
     arr = np.asarray(x, dtype=np.float64).ravel()
