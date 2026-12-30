@@ -1295,7 +1295,7 @@ def test_cml_step_logistic_batch_matches_rowwise_update():
 
 
 @pytest.mark.parametrize("n", [1, 2, 3])
-def test_cml_jacobian_matches_periodic_step_on_short_rings(n):
+def test_cml_jacobian_matches_periodic_step_on_short_rings(n: int) -> None:
     x = np.linspace(0.2, 0.4, n)
     a, eps = 1.9, 0.2
     h = 1e-6

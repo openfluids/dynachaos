@@ -12,6 +12,8 @@ reconstructed from git history. 0.4.0 is the first public release.
 - Added `ensemble_growth` to measure the finite-time growth of ensemble
   spread. It reports a growth rate, a bootstrap interval over runs, and
   peak amplification compared with a permutation baseline.
+  Ensembles accept float16, float32, float64, and integers exactly
+  representable in float64.
 
 ### Fixed
 
