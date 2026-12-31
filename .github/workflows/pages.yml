@@ -3,12 +3,12 @@ name: Gallery
 on:
   push:
     branches: [main]
-    # The gallery is derived from the figures, the registry and the caption
-    # table. Nothing else can change it, so nothing else needs to rebuild it.
     paths:
       - "figures/**"
       - "scripts/**"
       - "web/**"
+      - "site-src/live/**"
+      - "examples/snippets/**"
       - "assets/fonts/**"
       - "src/dynachaos/pipelines/registry.py"
       # The live figures are compiled from the kernels, so a kernel edit
