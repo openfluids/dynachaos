@@ -21,7 +21,10 @@ const MIME_TYPES: Record<string, string> = {
 const COMPRESSIBLE = new Set([".html", ".css", ".js", ".json", ".svg"]);
 
 // In-memory cache for compressed static assets with mtime validation
-const fileCache = new Map<string, { raw: Uint8Array; gz: Uint8Array; br: Uint8Array; mime: string; ext: string; mtime: number }>();
+const fileCache = new Map<
+  string,
+  { raw: Uint8Array; gz: Uint8Array; br: Uint8Array; mime: string; ext: string; mtime: number }
+>();
 
 function getAsset(filePath: string) {
   if (!existsSync(filePath)) return null;
@@ -45,7 +48,7 @@ function getAsset(filePath: string) {
 
 serve({
   port: PORT,
-  async fetch(req) {
+  fetch(req) {
     const url = new URL(req.url);
     let pathname = decodeURIComponent(url.pathname);
     if (pathname === "/") pathname = "/index.html";

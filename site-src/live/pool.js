@@ -85,8 +85,7 @@ export function createPool(options = {}) {
     throw new Error("createPool needs Worker");
   }
   const n = workerCount(
-    options.hardwareConcurrency ??
-      (typeof navigator !== "undefined" ? navigator.hardwareConcurrency : 1),
+    options.hardwareConcurrency ?? (typeof navigator !== "undefined" ? navigator.hardwareConcurrency : 1),
   );
   const workerUrl = options.workerUrl || new URL("./tile-worker.js", import.meta.url);
   let state = initialState(options.scheduler);
@@ -218,11 +217,7 @@ export function createPool(options = {}) {
     if (msg && (msg.type === "result" || msg.type === "error")) {
       const remembered = busy.get(worker);
       busy.delete(worker);
-      if (
-        remembered &&
-        msg.id === remembered.id &&
-        msg.generation === remembered.generation
-      ) {
+      if (remembered && msg.id === remembered.id && msg.generation === remembered.generation) {
         reduceEvent({
           type: msg.type,
           id: remembered.id,

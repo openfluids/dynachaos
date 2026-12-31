@@ -19,7 +19,7 @@ from dynachaos.diagnostics.intermittency import (
     powerlaw_gof,
     return_map_reconstruction,
 )
-from dynachaos.io.paths import safe_load, section_dir
+from dynachaos.io.paths import safe_load, section_dir, source_file_label
 from dynachaos.maps.intermittency import (
     LOGISTIC_TYPE_I_ONSET,
     LORENZ_INTERMITTENCY_RHO,
@@ -31,7 +31,7 @@ SECTION_ID = "sec12_intermittency"
 FIG_DIR = section_dir(SECTION_ID)
 OUTPUT_NPZ = FIG_DIR / "type_i_intermittency.npz"
 OUTPUT_PNG = FIG_DIR / "type_i_intermittency.png"
-_THIS_FILE = Path(__file__).resolve()
+
 
 REQUIRED_KEYS = (
     "schema_version",
@@ -123,7 +123,7 @@ def compute(
 
     payload = {
         "schema_version": np.array([6], dtype=np.int64),
-        "source_file": np.array([_source_file_label()]),
+        "source_file": np.array([source_file_label(__file__)]),
         "seed": np.array([seed], dtype=np.int64),
         "logistic_mechanism_r": np.array([LOGISTIC_TYPE_I_ONSET], dtype=np.float64),
         "logistic_tail_r": np.array([LOGISTIC_TYPE_I_ONSET - 1e-4], dtype=np.float64),
@@ -159,7 +159,7 @@ def compute(
     if output_path is not None:
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(output_path, **payload)
+        np.savez_compressed(output_path, allow_pickle=False, **payload)
         print(f"Saved {output_path}")
     return payload
 
@@ -171,6 +171,7 @@ def plot(data, output_path=OUTPUT_PNG):
     from dynachaos.utils.style import (
         COLORS,
         apply_axes_polish,
+        even_sample,
         figure_spec,
         panel_label,
         setup,
@@ -198,7 +199,7 @@ def plot(data, output_path=OUTPUT_PNG):
     fig, axes = plt.subplots(2, 2, figsize=spec.figsize, constrained_layout=True)
     ax_return, ax_tail, ax_scaling, ax_lorenz = axes.ravel()
 
-    sample = _even_sample(f3_points, 20_000)
+    sample = even_sample(f3_points, 20_000)
     ax_return.scatter(
         sample[:, 0],
         sample[:, 1],
@@ -262,7 +263,7 @@ def plot(data, output_path=OUTPUT_PNG):
     ax_scaling.set_xlabel("$\\epsilon$")
     ax_scaling.set_ylabel("$\\langle \\ell \\rangle$")
 
-    lorenz_sample = _even_sample(lorenz_return, 4_000)
+    lorenz_sample = even_sample(lorenz_return, 4_000)
     ax_lorenz.scatter(
         lorenz_sample[:, 0],
         lorenz_sample[:, 1],
@@ -366,26 +367,6 @@ def _logistic_f3_tangent_channels(points, derivative):
         msg = "logistic f^3 grid did not resolve the tangent channels"
         raise RuntimeError(msg)
     return channel
-
-
-def _even_sample(points, max_points):
-    points = np.asarray(points)
-    if points.shape[0] <= max_points:
-        return points
-    indices = np.linspace(0, points.shape[0] - 1, max_points, dtype=np.int64)
-    return points[indices]
-
-
-def _source_file_label():
-    # as_posix(), not str(): this label is written into the .npz payload as
-    # provenance, so it is data rather than a filesystem operation. str() would
-    # render it with the OS separator and a cache generated on Windows would
-    # record "src\\dynachaos\\..." while every other platform records
-    # "src/dynachaos/...", making the metadata non-portable.
-    try:
-        return _THIS_FILE.relative_to(_THIS_FILE.parents[3]).as_posix()
-    except ValueError:
-        return _THIS_FILE.name
 
 
 if __name__ == "__main__":

@@ -64,3 +64,19 @@ def test_poincare_section_plot_handles_empty_section_data():
     texts = [text.get_text() for text in ax.texts]
     assert any("Insufficient crossings for section" in txt for txt in texts)
     plt.close(fig)
+
+
+def test_read_only_planes_and_metrics() -> None:
+    from types import MappingProxyType
+
+    section = {
+        "planes": MappingProxyType({"signal_delay_pair": [[1.0, 2.0]]}),
+        "metrics": MappingProxyType({"num_crossings": 1}),
+    }
+    fig, ax = plt.subplots()
+    try:
+        poincare_section_plot(section, ax=ax)
+        np.testing.assert_array_equal(ax.collections[0].get_offsets(), [[1.0, 2.0]])
+        assert any("Crossings: 1" in text.get_text() for text in ax.texts)
+    finally:
+        plt.close(fig)

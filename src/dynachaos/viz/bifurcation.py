@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -46,7 +47,7 @@ def bifurcation_diagram(
     if ax is None:
         _, ax = plt.subplots(figsize=(10, 6))
 
-    defaults = {"s": 0.02, "c": color_for(0), "lw": 0, "alpha": 0.3}
+    defaults: dict[str, Any] = {"s": 0.02, "c": color_for(0), "lw": 0, "alpha": 0.3}
     defaults.update(scatter_kw)
 
     n_params = len(param_values)

@@ -34,48 +34,11 @@ WORKER_ENV = "DYNACHAOS_SCALE_ENVELOPE_WORKER"
 RQA_TEMPORARIES_MULTIPLIER = 3
 
 
-def _strip_jsonc(text: str) -> str:
-    """Remove JSONC comments without touching comment markers in strings."""
-    out: list[str] = []
-    i = 0
-    in_string = False
-    escaped = False
-    while i < len(text):
-        ch = text[i]
-        nxt = text[i + 1] if i + 1 < len(text) else ""
-        if in_string:
-            out.append(ch)
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == '"':
-                in_string = False
-            i += 1
-            continue
-        if ch == '"':
-            in_string = True
-            out.append(ch)
-            i += 1
-            continue
-        if ch == "/" and nxt == "/":
-            i += 2
-            while i < len(text) and text[i] not in "\r\n":
-                i += 1
-            continue
-        if ch == "/" and nxt == "*":
-            i += 2
-            while i + 1 < len(text) and not (text[i] == "*" and text[i + 1] == "/"):
-                i += 1
-            i = min(i + 2, len(text))
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
-
-
 def _load_config(path: Path) -> dict[str, Any]:
-    return json.loads(_strip_jsonc(path.read_text(encoding="utf-8")))
+    # Only the parent reads configuration. Keep worker startup unchanged.
+    from dynachaos.config import load_jsonc
+
+    return load_jsonc(path)
 
 
 def _vmhwm_bytes() -> int:
@@ -246,8 +209,12 @@ def _parity(rust: dict[str, Any] | None, py: dict[str, Any] | None) -> dict[str,
     valid_c = (c_rs > 0) & (c_py > 0) & np.isfinite(c_rs) & np.isfinite(c_py)
     valid_s = np.isfinite(s_rs) & np.isfinite(s_py)
     return {
-        "max_abs_delta_logC": float(np.max(np.abs(np.log(c_rs[valid_c]) - np.log(c_py[valid_c])))) if np.any(valid_c) else None,
-        "max_abs_delta_slope": float(np.max(np.abs(s_rs[valid_s] - s_py[valid_s]))) if np.any(valid_s) else None,
+        "max_abs_delta_logC": float(np.max(np.abs(np.log(c_rs[valid_c]) - np.log(c_py[valid_c]))))
+        if np.any(valid_c)
+        else None,
+        "max_abs_delta_slope": float(np.max(np.abs(s_rs[valid_s] - s_py[valid_s])))
+        if np.any(valid_s)
+        else None,
     }
 
 
@@ -262,37 +229,66 @@ def _bench_gp(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     lengths = cfg["gp"][f"{mode}_lengths"]
     py_cap = int(cfg["gp"][f"python_{mode}_cap"])
     rust_available = _correlation_rust_available()
-    rows = []
+    rows: list[dict[str, Any]] = []
     for signal_name in ["logistic", "cml_flat"]:
         for n in lengths:
             by_backend: dict[str, dict[str, Any]] = {}
             for backend in ["rust", "python"]:
                 if backend == "rust" and not rust_available:
-                    rows.append({
-                        "kind": "gp", "signal": signal_name, "N": int(n), "backend": backend,
-                        "skipped": True, "skip_reason": "rust extension unavailable",
-                    })
+                    rows.append(
+                        {
+                            "kind": "gp",
+                            "signal": signal_name,
+                            "N": int(n),
+                            "backend": backend,
+                            "skipped": True,
+                            "skip_reason": "rust extension unavailable",
+                        }
+                    )
                     continue
                 if backend == "python" and int(n) > py_cap:
-                    rows.append({
-                        "kind": "gp", "signal": signal_name, "N": int(n), "backend": backend,
-                        "skipped": True, "skip_reason": f"Python fallback capped at N={py_cap} in {mode} mode because runtime grows as all-pairs Python loops.",
-                    })
+                    rows.append(
+                        {
+                            "kind": "gp",
+                            "signal": signal_name,
+                            "N": int(n),
+                            "backend": backend,
+                            "skipped": True,
+                            "skip_reason": f"Python cap N={py_cap} in {mode} mode.",
+                        }
+                    )
                     continue
-                res = _run_case({"kind": "gp", "signal": signal_name, "N": int(n), "backend": backend, "config": cfg})
+                res = _run_case(
+                    {
+                        "kind": "gp",
+                        "signal": signal_name,
+                        "N": int(n),
+                        "backend": backend,
+                        "config": cfg,
+                    }
+                )
                 row = {
-                    "kind": "gp", "signal": signal_name, "N": int(n),
+                    "kind": "gp",
+                    "signal": signal_name,
+                    "N": int(n),
                     "embedding_dim": int(cfg["gp"]["embedding_dim"]),
                     "delay": int(cfg["gp"]["delay"]),
                     "radius_count": int(cfg["gp"]["radius_count"]),
-                    "backend": backend, "skipped": False, **res,
+                    "backend": backend,
+                    "skipped": False,
+                    **res,
                 }
                 rows.append(row)
                 by_backend[backend] = row
             parity = _parity(by_backend.get("rust"), by_backend.get("python"))
             if parity is not None:
                 for row in rows:
-                    if row.get("kind") == "gp" and row.get("signal") == signal_name and row.get("N") == int(n) and not row.get("skipped"):
+                    if (
+                        row.get("kind") == "gp"
+                        and row.get("signal") == signal_name
+                        and row.get("N") == int(n)
+                        and not row.get("skipped")
+                    ):
                         row["parity_vs_other_backend"] = parity
     return rows
 
@@ -300,7 +296,7 @@ def _bench_gp(cfg: dict[str, Any]) -> list[dict[str, Any]]:
 def _bench_rqa(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     mode = cfg["mode"]
     stop = int(cfg["rqa"]["stop_predicted_bytes"])
-    rows = []
+    rows: list[dict[str, Any]] = []
     for signal_name in ["logistic", "cml_flat"]:
         for n in cfg["rqa"][f"{mode}_lengths"]:
             predicted = int(8 * int(n) * int(n))
@@ -314,7 +310,13 @@ def _bench_rqa(cfg: dict[str, Any]) -> list[dict[str, Any]]:
                 "dense_rqa_temporaries_multiplier": RQA_TEMPORARIES_MULTIPLIER,
             }
             if predicted_peak > stop:
-                rows.append({**base, "skipped": True, "skip_reason": f"Predicted dense recurrence peak with temporaries exceeds configured safe bound {stop} bytes."})
+                rows.append(
+                    {
+                        **base,
+                        "skipped": True,
+                        "skip_reason": f"Estimated peak exceeds the {stop} byte limit.",
+                    }
+                )
                 continue
             res = _run_case({"kind": "rqa", "signal": signal_name, "N": int(n), "config": cfg})
             rows.append({**base, "skipped": False, **res})
@@ -346,45 +348,94 @@ def _json_safe(value: Any) -> Any:
 
 def _write_markdown(path: Path, results: dict[str, Any]) -> None:
     gp_rows = [r for r in results["gp"] if not r.get("skipped")]
-    common = [r for r in gp_rows if r["backend"] == "rust" and any(p for p in gp_rows if p["backend"] == "python" and p["signal"] == r["signal"] and p["N"] == r["N"])]
+    common = [
+        r
+        for r in gp_rows
+        if r["backend"] == "rust"
+        and any(
+            p
+            for p in gp_rows
+            if p["backend"] == "python" and p["signal"] == r["signal"] and p["N"] == r["N"]
+        )
+    ]
     speed_line = "No common Rust/Python size measured."
     if common:
         r = max(common, key=lambda x: x["N"])
-        p = next(x for x in gp_rows if x["backend"] == "python" and x["signal"] == r["signal"] and x["N"] == r["N"])
-        speed_line = f"Largest common GP case: {r['signal']} N={r['N']}; Rust {r['wall_time_s_p50']:.6g} s vs Python {p['wall_time_s_p50']:.6g} s ({p['wall_time_s_p50']/r['wall_time_s_p50']:.2f}x)."
+        p = next(
+            x
+            for x in gp_rows
+            if x["backend"] == "python" and x["signal"] == r["signal"] and x["N"] == r["N"]
+        )
+        speed_line = (
+            f"Largest common GP case: {r['signal']} N={r['N']}. "
+            f"Rust {r['wall_time_s_p50']:.6g} s vs Python {p['wall_time_s_p50']:.6g} s "
+            f"({p['wall_time_s_p50'] / r['wall_time_s_p50']:.2f}x)."
+        )
     thr = results["rqa"][0]["configured_impractical_threshold_N"] if results["rqa"] else None
     lines = [
-        "# Scale-envelope benchmark (CI mode artifacts)", "",
+        "# Scale-envelope benchmark",
+        "",
         f"Generated: {results['generated_at_utc']}",
-        f"Command: `{results['command']}`", "",
-        "## Hardware and software", "",
+        f"Command: `{results['command']}`",
+        "",
+        "## Hardware and software",
+        "",
         f"- CPU: {results['machine']['cpu_model']}",
         f"- Platform: {results['machine']['platform']}",
         f"- Python: {results['machine']['python']}; NumPy: {results['machine']['numpy']}",
-        f"- Full-mode command: set `mode` to `full` in the JSONC config, then run `{results['command']}` on the target machine; this report header records the resulting hardware context.", "",
-        "## Caveats", "",
-        "- CI mode uses small sizes to check that the benchmark runs and that the backends agree. It is not a publication-scale timing claim.",
-        "- Correlation-dimension parity is finite-data parity on identical synthetic inputs and radius grids.",
-        f"- Python fallback GP cases are capped at N={results['benchmark_limits']['python_fallback_cap_N']} in this mode because the all-pairs fallback runtime grows rapidly; skipped full-mode rows say this explicitly.",
-        f"- Dense recurrence estimates report the analytical 8*N^2 byte cost of the distance matrix; safety skips use a {RQA_TEMPORARIES_MULTIPLIER}x temporary-array multiplier for pdist, positive-distance, and boolean recurrence intermediates, while real peak RSS also includes interpreter overhead.",
-        "- The CML-flat signal is a coupled-logistic lattice row sequence flattened to mimic larger-DOF simulation output while keeping a scalar diagnostic input.", "",
-        "## Headline", "", speed_line,
-        f"Dense recurrence/RQA configured impracticality threshold: N≈{thr} at the configured bound of {results['benchmark_limits']['dense_rqa_stop_predicted_bytes']} predicted 8*N^2 bytes.", "",
-        "## Grassberger--Procaccia", "",
-        "| signal | N | backend | p50 wall s | peak RSS MB | max delta logC | max delta slope |", "|---|---:|---|---:|---:|---:|---:|",
+        "- For a larger run, set `mode` to `full` in the JSONC configuration.",
+        "",
+        "## Caveats",
+        "",
+        "- CI runs check agreement on small samples. Timings depend on hardware.",
+        "- Both backends use the same synthetic data and radius grids.",
+        f"- Python pair counts stop at N={results['benchmark_limits']['python_fallback_cap_N']}.",
+        f"- The {RQA_TEMPORARIES_MULTIPLIER}x temporary-array multiplier estimates peak memory "
+        "from the 8*N^2 distance matrix. Measured RSS includes interpreter overhead.",
+        "- CML-flat concatenates rows from a coupled logistic lattice into a scalar signal.",
+        "",
+        "## Headline",
+        "",
+        speed_line,
+        f"Dense recurrence/RQA configured impracticality threshold: N≈{thr} "
+        f"at {results['benchmark_limits']['dense_rqa_stop_predicted_bytes']} bytes.",
+        "",
+        "## Grassberger--Procaccia",
+        "",
+        "| signal | N | backend | p50 wall s | peak RSS MB | max delta logC | max delta slope |",
+        "|---|---:|---|---:|---:|---:|---:|",
     ]
     for r in results["gp"]:
         if r.get("skipped"):
             lines.append(f"| {r['signal']} | {r['N']} | {r['backend']} | skipped | skipped |  |  |")
             continue
         par = r.get("parity_vs_other_backend") or {}
-        lines.append(f"| {r['signal']} | {r['N']} | {r['backend']} | {r['wall_time_s_p50']:.6g} | {r['peak_rss_bytes']/1e6:.1f} | {par.get('max_abs_delta_logC', '')} | {par.get('max_abs_delta_slope', '')} |")
-    lines += ["", "## Dense recurrence + RQA", "", "| signal | N | p50 wall s | peak RSS MB | predicted dense bytes | predicted peak with temporaries bytes | RR | DET |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+        lines.append(
+            f"| {r['signal']} | {r['N']} | {r['backend']} | {r['wall_time_s_p50']:.6g} | "
+            f"{r['peak_rss_bytes'] / 1e6:.1f} | {par.get('max_abs_delta_logC', '')} | "
+            f"{par.get('max_abs_delta_slope', '')} |"
+        )
+    lines += [
+        "",
+        "## Dense recurrence + RQA",
+        "",
+        "| signal | N | p50 wall s | peak RSS MB | dense bytes | estimated peak bytes | RR | DET |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
     for r in results["rqa"]:
         if r.get("skipped"):
-            lines.append(f"| {r['signal']} | {r['N']} | skipped | skipped | {r['predicted_dense_distance_bytes']} | {r['predicted_peak_with_temporaries_bytes']} |  |  |")
+            lines.append(
+                f"| {r['signal']} | {r['N']} | skipped | skipped | "
+                f"{r['predicted_dense_distance_bytes']} | "
+                f"{r['predicted_peak_with_temporaries_bytes']} |  |  |"
+            )
         else:
-            lines.append(f"| {r['signal']} | {r['N']} | {r['wall_time_s_p50']:.6g} | {r['peak_rss_bytes']/1e6:.1f} | {r['predicted_dense_distance_bytes']} | {r['predicted_peak_with_temporaries_bytes']} | {r['rqa']['RR']:.6g} | {r['rqa']['DET']:.6g} |")
+            lines.append(
+                f"| {r['signal']} | {r['N']} | {r['wall_time_s_p50']:.6g} | "
+                f"{r['peak_rss_bytes'] / 1e6:.1f} | {r['predicted_dense_distance_bytes']} | "
+                f"{r['predicted_peak_with_temporaries_bytes']} | "
+                f"{r['rqa']['RR']:.6g} | {r['rqa']['DET']:.6g} |"
+            )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -409,11 +460,11 @@ def main(argv: list[str] | None = None) -> int:
         "machine": _machine(),
         "signals": {
             "logistic": "Synthetic scalar logistic map x[n+1]=1-a*x[n]^2.",
-            "cml_flat": "Coupled-logistic-map lattice rows flattened; representative larger-DOF simulation output reduced to a scalar stream.",
+            "cml_flat": "Coupled logistic lattice rows flattened into a scalar stream.",
         },
         "benchmark_limits": {
             "python_fallback_cap_N": int(cfg["gp"][f"python_{cfg['mode']}_cap"]),
-            "python_fallback_cap_reason": "all-pairs Python fallback runtime grows rapidly; Rust-only larger-N cases are used in full mode",
+            "python_fallback_cap_reason": "Quadratic cost of all-pairs Python counting",
             "dense_rqa_stop_predicted_bytes": int(cfg["rqa"]["stop_predicted_bytes"]),
         },
         "gp": _bench_gp(cfg),

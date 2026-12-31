@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import matplotlib.pyplot as plt
 import numpy as np
 
 from dynachaos.utils.style import CMAP_SEQUENTIAL, COLORS, apply_axes_polish, color_for
 
 
-def _select_plane(section: dict[str, object], plane: str) -> tuple[str, np.ndarray]:
+def _select_plane(section: Mapping[str, object], plane: str) -> tuple[str, np.ndarray]:
     planes = section.get("planes", {})
-    if not isinstance(planes, dict):
+    if not isinstance(planes, Mapping):
         planes = {}
 
     if plane != "auto":
@@ -47,7 +49,7 @@ def _axis_labels(plane_name: str) -> tuple[str, str]:
 
 
 def poincare_section_plot(
-    section: dict[str, object],
+    section: Mapping[str, object],
     *,
     ax: plt.Axes | None = None,
     plane: str = "auto",
@@ -115,7 +117,7 @@ def poincare_section_plot(
 
     if show_metrics:
         metrics = section.get("metrics", {})
-        if not isinstance(metrics, dict):
+        if not isinstance(metrics, Mapping):
             metrics = {}
         metrics_text = (
             f"Crossings: {int(metrics.get('num_crossings', 0))}\n"

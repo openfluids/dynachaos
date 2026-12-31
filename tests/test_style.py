@@ -6,6 +6,7 @@ import matplotlib
 matplotlib.use("Agg", force=True)
 import matplotlib.pyplot as plt
 import pytest
+from matplotlib.text import Text
 
 from dynachaos.config import DEFAULT_FIGURE_THEME
 from dynachaos.utils.style import (
@@ -145,7 +146,12 @@ def test_axes_polish_and_legend_helpers():
     assert legend is not None
     assert legend.get_texts()
     assert ax.get_title(loc="left") == "Test"
-    assert ax._left_title.get_fontsize() == spec.title_size
+    title = next(
+        text
+        for text in ax.get_children()
+        if isinstance(text, Text) and text.get_text() == ax.get_title(loc="left")
+    )
+    assert title.get_fontsize() == spec.title_size
     assert ax.xaxis.get_label().get_fontsize() == spec.label_size
     plt.close(fig)
 
@@ -161,7 +167,12 @@ def test_apply_axes_polish_finds_title_set_at_a_different_loc():
 
     spec = apply_axes_polish(ax, kind="single", title_loc="right")
 
-    assert ax._left_title.get_fontsize() == spec.title_size
+    title = next(
+        text
+        for text in ax.get_children()
+        if isinstance(text, Text) and text.get_text() == ax.get_title(loc="left")
+    )
+    assert title.get_fontsize() == spec.title_size
     plt.close(fig)
 
 

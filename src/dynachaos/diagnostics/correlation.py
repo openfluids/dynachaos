@@ -4,12 +4,12 @@ Estimates the correlation dimension D_2 from trajectory points by computing
 the correlation integral C(r) — the fraction of pairs within distance r —
 and fitting the power-law scaling C(r) ~ r^{D_2}.
 
-The improved implementation supports:
+The estimator supports:
 - Theiler window to exclude temporally correlated pairs
 - Chebyshev (max-norm) or Euclidean distance
 - Rust-accelerated exact all-pairs counting (O(1) memory per pair)
 
-All thresholds are derived from data geometry ("organic"):
+Default thresholds:
 - R-range from attractor bounding-box diameter (ptp)
 - Noise floor from Poisson statistics (1/sqrt(n_valid))
 - Saturation/slope filter from finite-difference resolution (log_spacing)
@@ -46,7 +46,7 @@ except ImportError:
 def _correlation_counts_python(traj, r_values, theiler_window, use_chebyshev):
     """Exact all-pairs correlation counts, pure Python.
 
-    For small N uses scipy pdist; for large N uses random sampling.
+    Process one row at a time to avoid storing the full distance matrix.
     """
     N = len(traj)
     traj = np.asarray(traj, dtype=np.float64)
@@ -130,8 +130,7 @@ def correlation_integral(
     r_values : ndarray, shape (n_r,)
         Distance thresholds (should be sorted ascending).
     max_pairs : int
-        Ignored when Rust is available (exact computation used).
-        Python fallback uses all pairs for small N.
+        Retained for compatibility. Both backends count all valid pairs.
     theiler_window : int
         Minimum temporal separation |i-j| > theiler_window.
         Default 0 (all pairs). Recommended: mean period or
@@ -163,9 +162,16 @@ def correlation_integral(
     if n_valid == 0:
         return np.zeros(len(r_values))
 
-    if _RUST_AVAILABLE:
+    if _RUST_AVAILABLE and _correlation_counts_rs is not None:
         t0 = time.perf_counter()
-        counts = np.asarray(_correlation_counts_rs(traj, r_values, theiler_window, use_chebyshev))
+        counts = np.asarray(
+            _correlation_counts_rs(
+                np.ascontiguousarray(traj),
+                np.ascontiguousarray(r_values),
+                theiler_window,
+                use_chebyshev,
+            )
+        )
         elapsed = time.perf_counter() - t0
         if verbose:
             _print_timing("Rust", N, n_valid, len(r_values), elapsed)
@@ -186,7 +192,7 @@ def _find_scaling_region(log_r, log_C, min_points=5):
     the longest contiguous region where the slope is stable (small std).
 
     Points where the slope falls below the finite-difference resolution
-    (log_spacing) are excluded — this organically removes saturation and
+    (log_spacing) are excluded — this removes saturation and
     noise-floor regions without hardcoded thresholds.
 
     Parameters
@@ -210,7 +216,7 @@ def _find_scaling_region(log_r, log_C, min_points=5):
     # Local slopes via centered finite differences
     slopes = np.gradient(log_C, log_r)
 
-    # Organic slope filter: the finite-difference resolution is the mean
+    # Slope filter: the finite-difference resolution is the mean
     # spacing between consecutive log(r) values.  Slope values below this
     # are indistinguishable from zero (saturation region) or noise.
     log_spacing = (log_r[-1] - log_r[0]) / (n - 1) if n > 1 else 0.0
@@ -242,7 +248,7 @@ def _find_scaling_region(log_r, log_C, min_points=5):
 
     # Expand outward from best window while slope stays consistent.
     # Adaptive threshold: allow +/-3sigma of the best window's std, with a
-    # floor at the log-spacing resolution (organic replacement for magic 0.05).
+    # floor at the log-spacing resolution.
     center_median = np.median(u_slopes[best_start : best_start + win])
     threshold = max(3.0 * best_std, log_spacing)
 
@@ -346,7 +352,7 @@ def correlation_dimension(
     r_range : tuple of (float, float) or None
         Range of r values. Auto-estimated from data if None.
     max_pairs : int
-        Maximum pairs for Python fallback sampling.
+        Retained for compatibility. Both backends count all valid pairs.
     theiler_window : int
         Minimum temporal separation for valid pairs.
     norm : str
@@ -421,7 +427,7 @@ def correlation_dimension(
         return result
 
     if r_range is None:
-        # Organic: attractor bounding-box diameter sets the scale
+        # attractor bounding-box diameter sets the scale
         diameter = np.max(np.ptp(traj, axis=0))
         if not np.isfinite(diameter) or diameter <= 0.0:
             result = _undefined_dimension_result(return_stderr=return_stderr)
@@ -454,13 +460,11 @@ def correlation_dimension(
     )
 
     # Filter: keep points with positive C, exclude noise floor
-    # Organic: Poisson noise floor — at C = 1/sqrt(n_valid), the count is
+    # Poisson noise floor — at C = 1/sqrt(n_valid), the count is
     # sqrt(n_valid) pairs with relative error n_valid^{-1/4}.
     n_valid = _valid_pair_count(N, theiler_window)
     c_floor = 1.0 / np.sqrt(n_valid) if n_valid > 0 else 1e-5
     fit_values = np.where(C_values > c_floor, C_values, np.nan)
-    # Note: saturation ceiling (formerly 0.8) is now handled organically
-    # inside _find_scaling_region via the log_spacing slope filter.
 
     # Full-length arrays for return (NaN where C <= 0)
     full_slopes = np.full(len(r_values), np.nan)

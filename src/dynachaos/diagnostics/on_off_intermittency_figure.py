@@ -12,7 +12,7 @@ from dynachaos.diagnostics.intermittency import (
     powerlaw_alpha_ci,
     powerlaw_gof,
 )
-from dynachaos.io.paths import safe_load, section_dir
+from dynachaos.io.paths import safe_load, section_dir, source_file_label
 from dynachaos.maps.intermittency import (
     ON_OFF_SKEW_LOGISTIC_ONSET,
     on_off_skew_logistic_oracle,
@@ -22,7 +22,7 @@ SECTION_ID = "sec12_intermittency"
 FIG_DIR = section_dir(SECTION_ID)
 OUTPUT_NPZ = FIG_DIR / "on_off_intermittency.npz"
 OUTPUT_PNG = FIG_DIR / "on_off_intermittency.png"
-_THIS_FILE = Path(__file__).resolve()
+
 
 REQUIRED_KEYS = (
     "schema_version",
@@ -115,7 +115,7 @@ def compute(
 
     payload = {
         "schema_version": np.array([2], dtype=np.int64),
-        "source_file": np.array([_source_file_label()]),
+        "source_file": np.array([source_file_label(__file__)]),
         "seed": np.array([seed], dtype=np.int64),
         "benchmark_eps": np.array([benchmark_eps], dtype=np.float64),
         "benchmark_lambda_perp": np.array([np.log(2.0 * benchmark_eps)], dtype=np.float64),
@@ -145,7 +145,7 @@ def compute(
     if output_path is not None:
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(output_path, **payload)
+        np.savez_compressed(output_path, allow_pickle=False, **payload)
         print(f"Saved {output_path}")
     return payload
 
@@ -307,18 +307,6 @@ def _mean_off_lengths(eps_values, *, n, threshold):
             lengths.append(int(hits[0] + 1) if hits.size else series.size)
         means.append(np.mean(lengths))
     return np.asarray(means, dtype=np.float64)
-
-
-def _source_file_label():
-    # as_posix(), not str(): this label is written into the .npz payload as
-    # provenance, so it is data rather than a filesystem operation. str() would
-    # render it with the OS separator and a cache generated on Windows would
-    # record "src\\dynachaos\\..." while every other platform records
-    # "src/dynachaos/...", making the metadata non-portable.
-    try:
-        return _THIS_FILE.relative_to(_THIS_FILE.parents[3]).as_posix()
-    except ValueError:
-        return _THIS_FILE.name
 
 
 if __name__ == "__main__":

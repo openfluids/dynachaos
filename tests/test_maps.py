@@ -369,7 +369,7 @@ def test_coupled_phase_payload_round_trip(tmp_path):
         asym=np.zeros((2, 2), dtype=np.float64),
         lyap=np.ones((2, 2), dtype=np.float64),
     )
-    np.savez_compressed(path, **payload.to_npz())
+    np.savez_compressed(path, allow_pickle=False, **payload.to_npz())
 
     with np.load(path, allow_pickle=False) as saved:
         loaded = PhaseDiagramPayload.from_npz(saved)
@@ -3042,7 +3042,7 @@ def test_fractalization_main_orchestration(tmp_path, monkeypatch):
             results[f"D_{D}_traj"] = np.random.randn(100, 2)
         results["D_values"] = np.array([1.75, 1.86])
         results["A"] = np.array([0.3])
-        np.savez_compressed(frac.FRAC_NPZ, **results)
+        np.savez_compressed(frac.FRAC_NPZ, allow_pickle=False, **results)
 
     def mock_dimensions():
         np.savez_compressed(
@@ -3099,7 +3099,7 @@ def test_coupled_delayed_main_orchestration(tmp_path, monkeypatch):
         for eps in [1e-3, 5e-3, 1e-2]:
             key = f"eps_{eps}_spectra"
             data[key] = np.random.randn(3, 4)
-        np.savez_compressed(cd.LYAP_NPZ, **data)
+        np.savez_compressed(cd.LYAP_NPZ, allow_pickle=False, **data)
 
     def mock_projections():
         results = {"DB_values": np.array([2.37, 2.43])}
@@ -3108,7 +3108,7 @@ def test_coupled_delayed_main_orchestration(tmp_path, monkeypatch):
         results["labels"] = np.array(["test_a", "test_b"])
         results["render_modes"] = np.array(["line", "points"])
         results["schema_version"] = np.array([cd.PROJ_SCHEMA_VERSION])
-        np.savez_compressed(cd.PROJ_NPZ, **results)
+        np.savez_compressed(cd.PROJ_NPZ, allow_pickle=False, **results)
 
     def mock_animation():
         np.savez_compressed(

@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
+from dynachaos.io.paths import replace_outputs
 from dynachaos.pipelines.registry import get_section, list_sections
 from dynachaos.utils.system import get_rss_mb
 
+_TEXT_FIELDS = {"labels", "regimes", "fit_preferred", "render_modes", "source_file"}
 _ALLOWED_OUTPUT_SUFFIXES = {".npz", ".png"}
 
 
@@ -31,12 +35,10 @@ class ArtifactInspection:
 
 def _repo_src_dir() -> Path | None:
     """Return local repo src/ path when running from source checkout."""
-    here = Path(__file__).resolve()
-    for parent in here.parents:
-        candidate = parent / "src" / "dynachaos"
-        if candidate.is_dir():
-            return candidate.parent
-    return None
+    # Only a module under src/dynachaos belongs to a source checkout.
+    # A wheel's virtual environment can be nested inside an unrelated checkout.
+    package = Path(__file__).resolve().parents[1]
+    return package.parent if package.parent.name == "src" else None
 
 
 def _runner_env(output_root: Path, profile: str) -> dict[str, str]:
@@ -128,11 +130,32 @@ def _classify_artifact(path: Path, *, required_keys: tuple[str, ...]) -> tuple[s
     if suffix != ".npz":
         if path.stat().st_size == 0:
             return "empty", "empty artifact"
+        try:
+            from PIL import Image
+        except ImportError:
+            return "unchecked", "PNG verification requires dynachaos[viz]"
+        try:
+            # verify() checks chunk integrity. Reopen to decode the pixels as well.
+            with Image.open(path, formats=["PNG"]) as image:
+                image.verify()
+            with Image.open(path, formats=["PNG"]) as image:
+                image.load()
+        except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
+            return "invalid", f"invalid PNG: {exc}"
         return "ok", "present"
 
     try:
         with np.load(path, allow_pickle=False) as data:
             missing = tuple(key for key in required_keys if key not in data.files)
+            if not missing:
+                for key in required_keys:
+                    values = data[key]
+                    allowed = "US" if key in _TEXT_FIELDS else "biufc"
+                    if not values.size or values.dtype.kind not in allowed:
+                        return (
+                            "invalid",
+                            f"invalid NPZ field {key} ({values.dtype}, {values.shape})",
+                        )
     except Exception as exc:
         return "malformed", f"malformed NPZ artifact: {exc}"
 
@@ -154,6 +177,8 @@ def _validate_artifact(path: Path, *, required_keys: tuple[str, ...], section_id
         )
     if status == "empty":
         raise RuntimeError(f"Section {section_id} artifact {path} is empty")
+    if status in {"invalid", "unchecked"}:
+        raise RuntimeError(f"Section {section_id} artifact {path}: {detail}")
     if status == "malformed":
         raise RuntimeError(f"Section {section_id} has malformed NPZ artifact: {path}")
     if status == "missing_keys":
@@ -256,10 +281,20 @@ def run_section(
         raise ValueError("profile must be one of: paper, smoke")
 
     if recompute:
-        for name in spec.output_files:
-            path = root / section_id / name
-            if path.exists():
-                path.unlink()
+        if profile == "smoke":
+            raise ValueError("smoke requires existing caches and cannot recompute them")
+        root.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=root) as staging:
+            staged = Path(staging) / section_id
+            staged.mkdir()
+            # Supplementary GCM runs are inputs independent of the base cache.
+            for extra in (root / section_id).glob("gcm_collective_fsle_N*.npz"):
+                shutil.copy2(extra, staged)
+            files = run_section(
+                section_id, output_root=staging, profile=profile, timing_ledger=timing_ledger
+            )
+            replace_outputs(files, root / section_id)
+            return [root / section_id / file.name for file in files]
 
     cache_state = "not_checked"
     if profile == "smoke":

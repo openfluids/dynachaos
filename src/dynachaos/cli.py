@@ -44,7 +44,7 @@ def _build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--recompute",
         action="store_true",
-        help="Delete existing outputs for target sections before running",
+        help="Recompute and replace section outputs after validation",
     )
     run.add_argument(
         "--timing-ledger",
@@ -122,6 +122,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
 
+    if args.command == "run" and args.recompute and args.profile == "smoke":
+        parser.error("--recompute cannot be used with --profile smoke")
+    try:
+        return _dispatch(parser, args)
+    except (OSError, RuntimeError) as exc:
+        print(f"dynachaos {args.command}: {exc}", file=sys.stderr)
+        return 1
+
+
+def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     if args.command == "list":
         for section_id in list_sections():
             spec = get_section(section_id)
@@ -130,7 +140,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "style":
-        from dynachaos.utils.style import available_themes, save_theme_previews, theme_description
+        try:
+            from dynachaos.utils.style import (
+                available_themes,
+                save_theme_previews,
+                theme_description,
+            )
+        except ModuleNotFoundError as exc:
+            if exc.name not in {"matplotlib", "PIL"}:
+                raise
+            raise RuntimeError(
+                'Install plotting support with pip install "dynachaos[viz]"'
+            ) from exc
 
         if args.style_command == "list":
             for theme in available_themes():

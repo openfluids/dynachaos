@@ -142,7 +142,7 @@ def lyapunov_spectrum(
             if return_convergence and (i + 1) in checkpoint_iters:
                 checkpoint_values.append(log_sums / (count * reorth_interval))
 
-    spectrum = log_sums / (count * reorth_interval)
+    spectrum = log_sums / (count * reorth_interval) if count else np.full(dim, np.nan)
     # Sort descending
     order = np.argsort(spectrum)[::-1]
     spectrum_sorted = spectrum[order]

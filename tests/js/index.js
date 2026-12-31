@@ -108,7 +108,8 @@ test("the live five-level pyramid has a determined cell count at each level", ()
 });
 
 test("a generation counter drops stale results instead of painting them", () => {
-  let { state, commands } = reduce(initialState(OPTIONS), viewportEvent());
+  let commands;
+  let { state } = reduce(initialState(OPTIONS), viewportEvent());
   ({ state, commands } = reduce(state, { type: "idle" }));
   const tile = commands.find((cmd) => cmd.type === "issue").tile;
   const firstGeneration = tile.generation;
@@ -138,7 +139,7 @@ test("a generation counter drops stale results instead of painting them", () => 
 
   ({ state, commands } = reduce(state, { type: "idle" }));
   const fresh = commands.find((cmd) => cmd.type === "issue").tile;
-  ({ state, commands } = reduce(state, {
+  ({ commands } = reduce(state, {
     type: "result",
     id: fresh.id,
     generation: fresh.generation,
@@ -157,10 +158,7 @@ test("every visible tile is issued exactly once per generation", () => {
   let { state: drained, issued } = drain(state);
   assert.equal(issued.length, expected.length);
   assert.equal(new Set(issued.map((tile) => tile.id)).size, expected.length);
-  assert.deepEqual(
-    issued.map((tile) => tile.id).sort(),
-    expected.map((tile) => tile.id).sort(),
-  );
+  assert.deepEqual(issued.map((tile) => tile.id).sort(), expected.map((tile) => tile.id).sort());
 
   const extra = reduce(drained, { type: "idle" });
   assert.equal(extra.commands.filter((cmd) => cmd.type === "issue").length, 0);
@@ -194,18 +192,12 @@ test("debug telemetry turns on for the #live-debug hash and stays off by default
   assert.equal(debugEnabled({}), false);
   assert.equal(debugEnabled({ location: { search: "", hash: "" } }), false);
   assert.equal(debugEnabled({ location: { hash: "#live-debug" } }), true);
-  assert.equal(
-    debugEnabled({ location: { hash: "#sec:circle_map&live-debug" } }),
-    true,
-  );
+  assert.equal(debugEnabled({ location: { hash: "#sec:circle_map&live-debug" } }), true);
   assert.equal(
     debugEnabled({ location: { hash: "#sec:circle_map&live-debug&fig:devils_staircase.D=0.4" } }),
     true,
   );
-  assert.equal(
-    debugEnabled({ location: { hash: "#sec:circle_map&fig:devils_staircase.D=0.4" } }),
-    false,
-  );
+  assert.equal(debugEnabled({ location: { hash: "#sec:circle_map&fig:devils_staircase.D=0.4" } }), false);
   assert.equal(debugEnabled({ location: { hash: "#live-debug-extra" } }), false);
 });
 
@@ -227,7 +219,8 @@ test("a degenerate viewport is rejected", () => {
 });
 
 test("a stale result does not evict the current generation's in-flight entry", () => {
-  let { state, commands } = reduce(initialState({ levels: 1 }), viewportEvent());
+  let commands;
+  let { state } = reduce(initialState({ levels: 1 }), viewportEvent());
   ({ state, commands } = reduce(state, { type: "idle" }));
   const stale = commands.find((cmd) => cmd.type === "issue").tile;
   ({ state } = reduce(state, {
@@ -254,7 +247,8 @@ test("a stale result does not evict the current generation's in-flight entry", (
 });
 
 test("an error reply frees its tile and does not retry", () => {
-  let { state, commands } = reduce(initialState({ levels: 1 }), viewportEvent());
+  let commands;
+  let { state } = reduce(initialState({ levels: 1 }), viewportEvent());
   ({ state, commands } = reduce(state, { type: "idle" }));
   const tile = commands.find((cmd) => cmd.type === "issue").tile;
   assert.deepEqual(state.inFlight, [{ id: tile.id, generation: tile.generation }]);
@@ -489,9 +483,7 @@ test("a stale pool result leaves the current generation's in-flight entry intact
   const live = w1.posted[0];
   assert.equal(live.id, stale.id);
   assert.equal(live.generation, stale.generation + 1);
-  assert.deepEqual(pool.getState().inFlight, [
-    { id: live.id, generation: live.generation },
-  ]);
+  assert.deepEqual(pool.getState().inFlight, [{ id: live.id, generation: live.generation }]);
   w0.deliver({
     type: "result",
     id: stale.id,
@@ -499,9 +491,7 @@ test("a stale pool result leaves the current generation's in-flight entry intact
     data: [1, 2, 3],
     computeMs: 1,
   });
-  assert.deepEqual(pool.getState().inFlight, [
-    { id: live.id, generation: live.generation },
-  ]);
+  assert.deepEqual(pool.getState().inFlight, [{ id: live.id, generation: live.generation }]);
   assert.equal(pool.getState().droppedTiles, 1);
   assert.equal(pool.getState().droppedGenerations, 1);
   pool.destroy();
@@ -592,9 +582,7 @@ test("a worker-level failure frees its tile and is not handed more work", () => 
   // Reverted-repair check: if onerror still only busy.delete + feed, this fails.
   assert.equal(pool.getState().inFlight.length, 0);
   assert.equal(
-    pool.getState().inFlight.some(
-      (item) => item.id === tile.id && item.generation === tile.generation,
-    ),
+    pool.getState().inFlight.some((item) => item.id === tile.id && item.generation === tile.generation),
     false,
   );
   assert.equal(pool.getState().droppedTiles, 1);
@@ -624,9 +612,7 @@ test("a malformed message frees its tile and is not handed more work", () => {
     // and feeds the worker, this fails.
     assert.equal(pool.getState().inFlight.length, 0);
     assert.equal(
-      pool.getState().inFlight.some(
-        (item) => item.id === tile.id && item.generation === tile.generation,
-      ),
+      pool.getState().inFlight.some((item) => item.id === tile.id && item.generation === tile.generation),
       false,
     );
     assert.equal(pool.getState().droppedTiles, 1);
@@ -840,7 +826,10 @@ test("a tile lost to a worker failure is re-issued once per generation", () => {
   // The bump cancelled the requeued tile: it was never handed to a worker.
   assert.equal(a0.posted.length, 1);
   assert.equal(a1.posted.length, 1);
-  assert.equal(pool2.getState().pending.some((t) => t.generation === 1), false);
+  assert.equal(
+    pool2.getState().pending.some((t) => t.generation === 1),
+    false,
+  );
   a1.deliver({
     type: "result",
     id: a1.posted[0].id,

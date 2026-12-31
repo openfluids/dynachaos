@@ -152,8 +152,8 @@ def plot(data):
     # Nudge the corner fraction labels (0/1, 1/1) inboard so they don't sit
     # flush against the plot edges.
     top_labels = top.get_xticklabels()
-    top_labels[0].set_ha("left")
-    top_labels[-1].set_ha("right")
+    top_labels[0].set_horizontalalignment("left")
+    top_labels[-1].set_horizontalalignment("right")
 
     add_field_colorbar(fig, pcm, ax, label=r"Rotation number $\rho$", pad=0.02, aspect=30)
 

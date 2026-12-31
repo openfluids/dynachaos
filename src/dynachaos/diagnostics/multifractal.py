@@ -18,8 +18,10 @@ Grassberger, P. & Procaccia, I. (1983), Phys. Rev. Lett. 50, 346.
 from __future__ import annotations
 
 import os
+from typing import TypedDict
 
 import numpy as np
+from numpy.typing import NDArray
 
 try:
     if os.environ.get("DYNACHAOS_NO_RUST"):
@@ -163,12 +165,31 @@ def _multifractal_moments_python(
     return log_z, alpha_num, f_num, ln_scales
 
 
+class _Spectrum(TypedDict):
+    q: NDArray[np.float64]
+    box_sizes: NDArray[np.int64]
+    ln_scales: NDArray[np.float64]
+    tau: NDArray[np.float64]
+    Dq: NDArray[np.float64]
+    alpha: NDArray[np.float64]
+    f_alpha: NDArray[np.float64]
+    alpha_legendre: NDArray[np.float64]
+    f_legendre: NDArray[np.float64]
+    alpha_canonical: NDArray[np.float64]
+    f_canonical: NDArray[np.float64]
+    r2_tau: NDArray[np.float64]
+    r2_alpha: NDArray[np.float64]
+    r2_f: NDArray[np.float64]
+    phi: float
+    backend: str
+
+
 def multifractal_spectrum(
     field: np.ndarray,
     *,
     box_sizes: np.ndarray | None = None,
     q_values: np.ndarray | None = None,
-) -> dict[str, np.ndarray | float | str]:
+) -> _Spectrum:
     """Compute multifractal spectra from a 1D/2D nonnegative field.
 
     Parameters
@@ -193,7 +214,7 @@ def multifractal_spectrum(
     else:
         b = _clean_box_sizes(box_sizes)
 
-    if _RUST_AVAILABLE:
+    if _RUST_AVAILABLE and _multifractal_moments_rs is not None:
         log_z, alpha_num, f_num, ln_scales = _multifractal_moments_rs(arr, b, q)
         log_z = np.asarray(log_z, dtype=np.float64)
         alpha_num = np.asarray(alpha_num, dtype=np.float64)

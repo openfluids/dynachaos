@@ -13,10 +13,15 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, TypedDict
+
+if TYPE_CHECKING:
+    from matplotlib.typing import RcKeyType
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.rcsetup import cycler
 
 from dynachaos.config import (
     DEFAULT_FIGURE_THEME,
@@ -345,6 +350,15 @@ def lyap_color(index: int) -> str:
     return LYAP_COLORS[index % len(LYAP_COLORS)]
 
 
+def even_sample(points: np.ndarray, max_points: int) -> np.ndarray:
+    """Subsample a plot evenly, retaining both endpoints."""
+    points = np.asarray(points)
+    if points.shape[0] <= max_points:
+        return points
+    indices = np.linspace(0, points.shape[0] - 1, max_points, dtype=np.int64)
+    return points[indices]
+
+
 def available_themes() -> tuple[str, ...]:
     """Return available Swiss-style theme IDs."""
     return tuple(_THEMES.keys())
@@ -459,7 +473,16 @@ def color_for(index: int, theme: str | None = None) -> str:
     return spec.color_cycle[index % len(spec.color_cycle)]
 
 
-def series_style(index: int, theme: str | None = None) -> dict[str, object]:
+class _SeriesStyle(TypedDict):
+    color: str
+    marker: str
+    markersize: float
+    markerfacecolor: str
+    markeredgewidth: float
+    linewidth: float
+
+
+def series_style(index: int, theme: str | None = None) -> _SeriesStyle:
     """Return canonical series kwargs (color + marker + line weight)."""
     spec = _resolve_theme(theme)
     return {
@@ -485,7 +508,7 @@ def setup(theme: str | None = None) -> None:
 
     plt.style.use("default")
 
-    params = {
+    params: dict[RcKeyType, Any] = {
         # Canvas and export
         "figure.figsize": (7, 5),
         "figure.dpi": 150,
@@ -511,7 +534,7 @@ def setup(theme: str | None = None) -> None:
         "axes.spines.right": False,
         "axes.grid": False,
         "axes.axisbelow": True,
-        "axes.prop_cycle": mpl.cycler(color=spec.color_cycle),
+        "axes.prop_cycle": cycler(color=spec.color_cycle),
         # Grid lines (modular rhythm)
         "grid.color": spec.colors["grid"],
         "grid.linewidth": 0.45,

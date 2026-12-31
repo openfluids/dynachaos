@@ -1,9 +1,25 @@
 """Shared test fixtures and helpers."""
 
+import importlib
 import os
+from contextlib import contextmanager
 
 import numpy as np
 import pytest
+
+
+@contextmanager
+def python_backend(module):
+    """Restore the caller's backend even when Python was already selected."""
+    original = module._RUST_AVAILABLE
+    try:
+        with pytest.MonkeyPatch.context() as env:
+            env.setenv("DYNACHAOS_NO_RUST", "1")
+            yield importlib.reload(module)
+    finally:
+        importlib.reload(module)
+        assert module._RUST_AVAILABLE is original
+
 
 # The committed figure caches under figures/ cannot be reproduced elementwise
 # anywhere but the machine that produced them.

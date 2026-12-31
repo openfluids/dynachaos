@@ -12,14 +12,8 @@ import {
 
 test("tilePixelRect puts kMin (row 0) at the bottom of the canvas", () => {
   const plot = { x0: 0, x1: 1, y0: 0, y1: 1, left: 10, top: 20, width: 100, height: 80 };
-  const lower = tilePixelRect(
-    { omegaMin: 0, omegaMax: 1, kMin: 0, kMax: 0.5 },
-    plot,
-  );
-  const upper = tilePixelRect(
-    { omegaMin: 0, omegaMax: 1, kMin: 0.5, kMax: 1 },
-    plot,
-  );
+  const lower = tilePixelRect({ omegaMin: 0, omegaMax: 1, kMin: 0, kMax: 0.5 }, plot);
+  const upper = tilePixelRect({ omegaMin: 0, omegaMax: 1, kMin: 0.5, kMax: 1 }, plot);
   assert.equal(lower.x, 10);
   assert.equal(lower.w, 100);
   // y grows down: the kMin half sits below the kMax half.
@@ -32,10 +26,7 @@ test("tilePixelRect puts kMin (row 0) at the bottom of the canvas", () => {
 
 test("tilePixelRect maps omegaMin to the left edge", () => {
   const plot = { x0: 0, x1: 2, y0: 0, y1: 1, left: 0, top: 0, width: 200, height: 50 };
-  const right = tilePixelRect(
-    { omegaMin: 1, omegaMax: 2, kMin: 0, kMax: 1 },
-    plot,
-  );
+  const right = tilePixelRect({ omegaMin: 1, omegaMax: 2, kMin: 0, kMax: 1 }, plot);
   assert.equal(right.x, 100);
   assert.equal(right.w, 100);
 });

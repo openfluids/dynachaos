@@ -18,23 +18,13 @@ const PKG_WASM = new URL("../../pkg/dynachaos_wasm_bg.wasm", import.meta.url);
 
 test("the vendored package matches the native kernels", async () => {
   if (!existsSync(PKG_JS) || !existsSync(PKG_WASM)) {
-    assert.fail(
-      "pkg/ is missing. Build it with: uv run python scripts/build_wasm_pkg.py",
-    );
+    assert.fail("pkg/ is missing. Build it with: uv run python scripts/build_wasm_pkg.py");
   }
   const mod = await import(PKG_JS.href);
   mod.initSync({ module: readFileSync(PKG_WASM) });
 
-  assert.equal(
-    typeof mod.rotation_number_point,
-    "function",
-    "pkg/ does not export rotation_number_point",
-  );
-  assert.equal(
-    typeof mod.zero_one_k,
-    "function",
-    "pkg/ does not export zero_one_k",
-  );
+  assert.equal(typeof mod.rotation_number_point, "function", "pkg/ does not export rotation_number_point");
+  assert.equal(typeof mod.zero_one_k, "function", "pkg/ does not export zero_one_k");
 
   // Locked cells return the exact rational. These native values are the
   // ones rust/core/src/circle_map.rs asserts in its own tests
@@ -74,8 +64,7 @@ test("the vendored package matches the native kernels", async () => {
     "zero_one_k header does not echo the request",
   );
   const native = [
-    0.9930764572784933, 0.9948699805232564, 0.9952543995051647,
-    0.9996150253763081, 0.992580735157965,
+    0.9930764572784933, 0.9948699805232564, 0.9952543995051647, 0.9996150253763081, 0.992580735157965,
   ];
   for (let i = 0; i < native.length; i++) {
     assert.ok(

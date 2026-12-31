@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# Only initial runs for the same PR compete. A main push or a retry gets its own group.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.run_attempt == '1' && github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   python-tests:
     name: Python ${{ matrix.python-version }} (pure)

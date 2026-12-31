@@ -61,7 +61,10 @@ def label_sweep(
 ) -> NDArray[np.int8]:
     """Labels for a sweep: ``spectra`` and ``spectra_se`` have shape (n_params, N)."""
     return np.array(
-        [label_from_spectrum(s, e, n_sigma) for s, e in zip(spectra, spectra_se, strict=True)],
+        [
+            label_from_spectrum(s, e, n_sigma)
+            for s, e in zip(np.asarray(spectra), np.asarray(spectra_se), strict=True)
+        ],
         dtype=np.int8,
     )
 

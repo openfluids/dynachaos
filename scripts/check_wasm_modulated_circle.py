@@ -17,8 +17,7 @@ windows ``plot_zoom`` draws: ``longest_plateau_window(D, rho_theta, target,
 D values only, never rounded.
 
 The rule is |rho_theta difference| <= 1e-6 and |rho_phi - C| <= 1e-12, fixed
-before the run. The reason is the map itself (see
-``docs/plans/plan_live-figure_modulated-circle.md`` § Numerics): A = 0.1 <
+before the run. Here A = 0.1 <
 1/(2 pi), so every fibre map has derivative 1 + 2 pi A cos(2 pi theta) in
 [0.37, 1.63] > 0 and is an orientation-preserving diffeomorphism — no
 chaotic amplification. The only difference between the wasm sine and the
@@ -78,7 +77,7 @@ process.stdout.write(JSON.stringify(spec.map(s => Array.from(
 """
 
 
-def wasm_tiles(spec: list[dict[str, float]]) -> list[list[float]]:
+def wasm_tiles(spec: list[dict[str, float | list[float]]]) -> list[list[float]]:
     """Return the wasm tile for each spec entry, as flat lists."""
     result = subprocess.run(
         ["node", "--input-type=module", "-e", NODE_DRIVER, str(SITE_WASM)],

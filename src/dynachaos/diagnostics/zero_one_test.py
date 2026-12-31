@@ -126,7 +126,7 @@ def _k_per_c_python(phi, c_values, n_cut):
 
 def _k_per_c(phi, c_values, n_cut):
     """Per-c K values, using the Rust kernel when it is available."""
-    if _RUST_AVAILABLE:
+    if _RUST_AVAILABLE and _zero_one_k_rs is not None:
         return np.asarray(_zero_one_k_rs(phi, c_values, n_cut))
     return _k_per_c_python(phi, c_values, n_cut)
 

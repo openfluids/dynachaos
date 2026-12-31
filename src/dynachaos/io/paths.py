@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import shutil
+import tempfile
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
@@ -136,3 +138,40 @@ def load_or_compute_payload(
         missing_text = ", ".join(missing)
         raise KeyError(f"Cache {path} is missing required keys after compute: {missing_text}")
     return result
+
+
+def source_file_label(filename: str) -> str:
+    """Use the same source-relative path in figure caches on every platform."""
+    package = Path(__file__).resolve().parents[1]
+    relative = Path(filename).resolve().relative_to(package)
+    return (Path("src") / package.name / relative).as_posix()
+
+
+def replace_outputs(files: Iterable[Path], destination: Path) -> None:
+    """Install staged files, restoring the previous set if a rename fails."""
+    destination.mkdir(parents=True, exist_ok=True)
+    backup = Path(tempfile.mkdtemp(dir=destination, prefix=".previous-"))
+    replaced = []
+    try:
+        for source in files:
+            target = destination / source.name
+            saved = backup / source.name
+            if target.is_symlink() or (target.exists() and not target.is_file()):
+                raise OSError(f"Expected a regular output file at {target}")
+            if target.exists():
+                if os.name == "posix":
+                    # Replacing a file would otherwise reset private outputs to the umask.
+                    source.chmod(target.stat().st_mode & 0o777)
+                target.replace(saved)
+            replaced.append((target, saved))
+            source.replace(target)
+    except BaseException:
+        # Keep any remaining backups if the filesystem also fails during recovery.
+        for target, saved in reversed(replaced):
+            if saved.exists():
+                saved.replace(target)
+            else:
+                target.unlink(missing_ok=True)
+        backup.rmdir()
+        raise
+    shutil.rmtree(backup)

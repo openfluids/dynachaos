@@ -239,10 +239,6 @@ def plot(data):
     # --- Panel (a): Spatial correlation decay ---
     for ia in range(len(a_corr)):
         sty = series_style(ia)
-        sty.pop("marker", None)
-        sty.pop("markersize", None)
-        sty.pop("markerfacecolor", None)
-        sty.pop("markeredgewidth", None)
         abs_corr = np.abs(all_corr[ia])
         mask = abs_corr > 0
         r_plot = r_vals[mask]
@@ -251,7 +247,7 @@ def plot(data):
         label = labels[ia]
         if np.isfinite(xi):
             label += rf", $\xi \approx {xi:.1f}$"
-        ax1.semilogy(r_plot, c_plot, label=label, **sty)
+        ax1.semilogy(r_plot, c_plot, label=label, color=sty["color"], linewidth=sty["linewidth"])
 
         if np.isfinite(xi) and xi > 0:
             r_fit_max = min(3.0 * xi, float(r_plot.max()) if r_plot.size else xi)
@@ -263,7 +259,7 @@ def plot(data):
                 linestyle=":",
                 linewidth=1.1,
                 alpha=0.8,
-                zorder=sty.get("zorder", 2) + 0.5,
+                zorder=2.5,
             )
 
     ax1.set_xlabel(r"Separation $r$")
@@ -292,7 +288,7 @@ def plot(data):
     ax2.set_ylim(0.0, 1.25 * float(np.max(h_density)))
     apply_axes_polish(ax2, kind="double", title_loc="left", grid=False)
 
-    fig.tight_layout(rect=[0.0, 0.0, 1.0, 0.90])
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.90))
     fig.savefig(CORR_PNG, dpi=600, bbox_inches="tight")
     plt.close(fig)
     print(f"Saved {CORR_PNG}")

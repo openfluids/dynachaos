@@ -1,0 +1,57 @@
+[tools]
+bun = "latest"
+
+[tasks.check]
+description = "Check the library, installed wheel and interactive paper"
+run = '''
+set -eu
+unset DYNACHAOS_NO_RUST PYTHONPATH
+uv sync --locked --all-extras
+export PATH="$PWD/.venv/bin:$PATH"
+uv run --no-sync ruff format --check src tests scripts benchmarks examples
+uv run --no-sync ruff check src tests scripts benchmarks examples
+uvx ty@1.5.0 check --python "$(command -v python)" --error-on-warning --extra-search-path scripts src tests scripts benchmarks examples
+
+bun install --frozen-lockfile --ignore-scripts
+bun fmt --no-script --check --print-width=110 package.json rust/wasm/*.mjs rust/wasm/*.cjs scripts/*.ts site-src/live/*.js tests/e2e/*.mjs tests/js/*.js
+bun lint --no-script --type-aware --max-warnings=0 rust/wasm/*.mjs rust/wasm/*.cjs scripts/*.ts site-src/live/*.js tests/e2e/*.mjs tests/js/*.js
+bun check --no-script scripts/*.ts
+
+cargo fmt --all -- --check
+cargo clippy --workspace --locked --all-targets -- -D warnings
+cargo test --workspace --locked
+cargo test --locked -p dynachaos-core --no-default-features
+cargo fmt --manifest-path rust/wasm/Cargo.toml --all -- --check
+cargo clippy --manifest-path rust/wasm/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path rust/wasm/Cargo.toml --locked
+
+workers="${PYTEST_XDIST_AUTO_NUM_WORKERS:-auto}"
+python -m pytest -q -n "$workers" --doctest-modules tests src
+DYNACHAOS_NO_RUST=1 python -m pytest -q -n "$workers"
+python -m pytest -q tests/test_pipelines.py::test_ledger_records_child_rss_not_orchestrator
+python -m dynachaos.cli verify outputs all
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+python scripts/build_wheel.py --out "$work"
+uv pip install --no-deps --target "$work/installed" "$work"/*.whl
+export PYTHONPATH="$work/installed"
+python -c 'from dynachaos.pipelines.runner import _repo_src_dir; assert _repo_src_dir() is None'
+python -m pytest -q -o pythonpath= tests/test_figure_determinism.py tests/test_*intermittency_figure.py tests/test_sti_spine_figure.py
+unset PYTHONPATH
+
+unset CARGO_TARGET_DIR
+python scripts/build_wasm.py --no-install
+python scripts/build_wasm_pkg.py
+python scripts/check_wasm_paths.py site/wasm pkg
+node --test tests/js/*.js
+python scripts/export_figure_data.py
+python scripts/build_gallery.py
+python scripts/build_paper.py
+for check in parity staircase delayed_logistic torus_doubling modulated_circle cml_spacetime diagnostics; do
+    python "scripts/check_wasm_$check.py"
+done
+node tests/e2e/live_figure.mjs site
+node tests/e2e/webkit_smoke.mjs site
+git diff --exit-code -- figures/ benchmarks/results/
+'''

@@ -61,14 +61,7 @@ export async function computeTile(msg) {
       msg.phi0,
     );
   } else if (msg.kernel === "cml_spacetime_tile") {
-    out = cml_spacetime_tile(
-      msg.model,
-      msg.eps,
-      msg.nSites,
-      msg.nTransient,
-      msg.nRecord,
-      msg.x0,
-    );
+    out = cml_spacetime_tile(msg.model, msg.eps, msg.nSites, msg.nTransient, msg.nRecord, msg.x0);
   } else {
     out = rotation_number_tile(
       msg.omegaMin,

@@ -144,7 +144,7 @@ def compute_space_amplitude():
 
     results["params"] = np.array([(a, eps) for a, eps, _, _ in SPACE_CASES])
     results["schema_version"] = np.array([SPACE_SCHEMA_VERSION])
-    np.savez_compressed(SPACE_NPZ, **results)
+    np.savez_compressed(SPACE_NPZ, allow_pickle=False, **results)
     print(f"Saved {SPACE_NPZ}")
 
 

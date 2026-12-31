@@ -78,9 +78,15 @@ def test_no_rust_env_returns_false_without_importing():
 
 
 def test_rust_backend_available():
+    from importlib.util import find_spec
+
     from dynachaos import _ensure_rust_backend
 
-    assert _ensure_rust_backend(env={}) is True
+    if not dynachaos._RUST_BACKEND_AVAILABLE and find_spec("dynachaos._rust") is None:
+        with pytest.raises(RuntimeError, match="requires the Rust extension"):
+            _ensure_rust_backend(env={})
+    else:
+        assert _ensure_rust_backend(env={}) is True
 
 
 def test_missing_rust_backend_raises_runtime_error():

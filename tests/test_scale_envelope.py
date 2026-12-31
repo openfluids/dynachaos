@@ -29,7 +29,7 @@ def _load_script_module():
 PEAK_RSS_AVAILABLE = sys.platform != "win32"
 
 
-def test_strip_jsonc_preserves_comment_markers_inside_strings():
+def test_config_preserves_comment_markers_inside_strings(tmp_path: Path) -> None:
     module = _load_script_module()
     text = r"""
     {
@@ -40,7 +40,9 @@ def test_strip_jsonc_preserves_comment_markers_inside_strings():
     }
     """
 
-    data = json.loads(module._strip_jsonc(text))
+    config = tmp_path / "bench.jsonc"
+    config.write_text(text, encoding="utf-8")
+    data = module._load_config(config)
 
     assert data["uri"] == "file://example/path"
     assert data["pattern"] == "not /* a comment */ here"

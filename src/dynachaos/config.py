@@ -59,9 +59,20 @@ def strip_jsonc(text: str) -> str:
     return "".join(out)
 
 
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate JSON key '{key}'")
+        obj[key] = value
+    return obj
+
+
 def load_jsonc(path: str | Path) -> dict[str, Any]:
     """Load a JSONC object from ``path`` using the project comment-stripping convention."""
-    data = json.loads(strip_jsonc(Path(path).read_text(encoding="utf-8")))
+    data = json.loads(
+        strip_jsonc(Path(path).read_text(encoding="utf-8")), object_pairs_hook=_unique_keys
+    )
     if not isinstance(data, dict):
         raise ValueError("JSONC config must contain an object")
     return data

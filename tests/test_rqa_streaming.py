@@ -135,3 +135,14 @@ def test_rqa_streaming_early_return_when_return_counts_false():
     assert "RR" in result
     assert "DET" in result
     assert not isinstance(result, tuple)
+
+
+def test_fragmented_scalar_scan_keeps_only_statistics():
+    from dynachaos.diagnostics.recurrence import _trajectory_rqa_scan
+
+    x = np.tile([0.0, 0.0, 1.0, 1.0], 64)
+    dense, _, details = _assert_streaming_matches_dense(x, eps=0.1)
+    assert len(details["vertical_lengths"]) == len(x) ** 2 // 4
+    stats, scalar = _trajectory_rqa_scan(x, 0.1, "euclidean", 5, 2, 2)
+    assert stats == pytest.approx(dense)
+    assert "diagonal_lengths" not in scalar and "vertical_lengths" not in scalar

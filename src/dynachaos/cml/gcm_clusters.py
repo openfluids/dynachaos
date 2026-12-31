@@ -87,6 +87,7 @@ def compute_clusters(
     if output_path is not None:
         np.savez_compressed(
             output_path,
+            allow_pickle=False,
             **payload,
         )
         print(f"Saved {output_path}")

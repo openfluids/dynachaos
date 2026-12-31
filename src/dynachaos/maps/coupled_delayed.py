@@ -111,7 +111,9 @@ def compute_lyapunov():
                 print(f"    {i + 1}/{n_params}")
         all_spectra[f"eps_{eps}_spectra"] = spectra
 
-    np.savez_compressed(LYAP_NPZ, DB=DB_values, eps_values=np.array(eps_values), **all_spectra)
+    np.savez_compressed(
+        LYAP_NPZ, DB=DB_values, eps_values=np.array(eps_values), allow_pickle=False, **all_spectra
+    )
     print(f"Saved {LYAP_NPZ}")
 
 
@@ -147,7 +149,7 @@ def compute_projections():
     results["labels"] = np.array(labels)
     results["render_modes"] = np.array(render_modes)
     results["schema_version"] = np.array([PROJ_SCHEMA_VERSION])
-    np.savez_compressed(PROJ_NPZ, **results)
+    np.savez_compressed(PROJ_NPZ, allow_pickle=False, **results)
     print(f"Saved {PROJ_NPZ}")
 
 

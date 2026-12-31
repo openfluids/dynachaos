@@ -42,8 +42,7 @@ async function loadWasm() {
     if (typeof glue.rotation_number_point !== "function") {
       throw new Error("wasm glue is missing rotation_number_point");
     }
-    const isNode =
-      typeof process !== "undefined" && process.versions && process.versions.node;
+    const isNode = typeof process !== "undefined" && process.versions && process.versions.node;
     if (!isNode) {
       await glue.default();
     } else {

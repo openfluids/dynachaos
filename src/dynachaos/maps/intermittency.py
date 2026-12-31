@@ -8,6 +8,7 @@ import os
 
 import numpy as np
 
+from dynachaos.diagnostics._validation import positive_int
 from dynachaos.maps.flows import lorenz_trajectory
 
 try:
@@ -36,18 +37,6 @@ ON_OFF_SKEW_LOGISTIC_ONSET = 0.5
 LORENZ_INTERMITTENCY_RHO = 166.2
 
 
-def _positive_int(value, name):
-    if isinstance(value, (bool, np.bool_)):
-        raise ValueError(f"{name} must be a positive integer")
-    try:
-        value_int = int(value)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} must be a positive integer") from exc
-    if value_int != value or value_int < 1:
-        raise ValueError(f"{name} must be a positive integer")
-    return value_int
-
-
 def _finite_float(value, name):
     value = float(value)
     if not np.isfinite(value):
@@ -57,7 +46,7 @@ def _finite_float(value, name):
 
 def pm_type_i_oracle(n, x0=0.0, eps=1e-4, a=1.0, modulo=True):
     """Pomeau-Manneville Type-I normal-form orbit ``x -> x + eps + a*x**2``."""
-    n = _positive_int(n, "n")
+    n = positive_int(n, "n")
     x0 = _finite_float(x0, "x0")
     eps = _finite_float(eps, "eps")
     a = _finite_float(a, "a")
@@ -80,7 +69,7 @@ def _pm_type_i_oracle_python(n, x0, eps, a, modulo):
 
 def pm_type_ii_oracle(n, x0=1e-3, y0=0.0, eps=1e-3, a=-1.0, theta=None):
     """Pomeau-Manneville Type-II subcritical-Hopf normal-form orbit."""
-    n = _positive_int(n, "n")
+    n = positive_int(n, "n")
     x0 = _finite_float(x0, "x0")
     y0 = _finite_float(y0, "y0")
     eps = _finite_float(eps, "eps")
@@ -110,7 +99,7 @@ def _pm_type_ii_oracle_python(n, x0, y0, eps, a, theta):
 
 def pm_type_iii_oracle(n, x0=1e-3, eps=1e-3, a=1.0):
     """Pomeau-Manneville Type-III flip normal-form orbit."""
-    n = _positive_int(n, "n")
+    n = positive_int(n, "n")
     x0 = _finite_float(x0, "x0")
     eps = _finite_float(eps, "eps")
     a = _finite_float(a, "a")
@@ -130,7 +119,7 @@ def _pm_type_iii_oracle_python(n, x0, eps, a):
 
 def on_off_oracle(n, x0=1e-6, transverse_lyapunov=0.0, noise_scale=0.25, seed=0):
     """On-off intermittency skew-product amplitude driven by seeded noise."""
-    n = _positive_int(n, "n")
+    n = positive_int(n, "n")
     x0 = _finite_float(x0, "x0")
     transverse_lyapunov = _finite_float(transverse_lyapunov, "transverse_lyapunov")
     noise_scale = _finite_float(noise_scale, "noise_scale")
@@ -166,7 +155,7 @@ def on_off_skew_logistic_oracle(n, x0=0.217, y0=1e-2, eps=0.499):
     ``ON_OFF_SKEW_LOGISTIC_ONSET = 1/2``. Values just below onset, roughly
     ``eps in [0.45, 0.499]``, produce on-off bursting from small nonzero ``y0``.
     """
-    n = _positive_int(n, "n")
+    n = positive_int(n, "n")
     x0 = _finite_float(x0, "x0")
     y0 = _finite_float(y0, "y0")
     eps = _finite_float(eps, "eps")
@@ -190,7 +179,7 @@ def _on_off_skew_logistic_oracle_python(n, x0, y0, eps):
 
 def logistic_type_i_oracle(n, x0=0.2, r=None):
     """Logistic-map Type-I intermittency oracle near ``r_c = 1 + sqrt(8)``."""
-    n = _positive_int(n, "n")
+    n = positive_int(n, "n")
     x0 = _finite_float(x0, "x0")
     r = LOGISTIC_TYPE_I_ONSET - 1e-4 if r is None else _finite_float(r, "r")
     if _RUST_AVAILABLE and _logistic_type_i_oracle_rs is not None:

@@ -882,7 +882,7 @@ def test_globally_coupled_main_plots_from_cache(monkeypatch, tmp_path):
         payload[f"N_{N}_h"] = h
         payload[f"N_{N}_mean"] = np.array([h.mean()])
         payload[f"N_{N}_msd"] = np.array([h.var()])
-    np.savez_compressed(npz_path, **payload)
+    np.savez_compressed(npz_path, allow_pickle=False, **payload)
     np.savez_compressed(msd_npz_path, **_msd_payload([1.80, 1.99], [100, 400]))
 
     globally_coupled.main()
@@ -916,7 +916,7 @@ def test_globally_coupled_main_computes_when_cache_missing(monkeypatch, tmp_path
             payload[f"N_{N}_h"] = h
             payload[f"N_{N}_mean"] = np.array([h.mean()])
             payload[f"N_{N}_msd"] = np.array([h.var()])
-        np.savez_compressed(npz_path, **payload)
+        np.savez_compressed(npz_path, allow_pickle=False, **payload)
 
     monkeypatch.setattr(globally_coupled, "compute", fake_compute)
 

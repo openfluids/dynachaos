@@ -91,7 +91,7 @@ def compute(
         payload[f"lambda_a{a:.2f}"] = lam
         payload[f"zc_a{a:.2f}"] = np.array(zero_crossings, dtype=np.float64)
 
-    np.savez_compressed(OUTPUT_NPZ, **payload)
+    np.savez_compressed(OUTPUT_NPZ, allow_pickle=False, **payload)
     print(f"Saved {OUTPUT_NPZ}")
     return payload
 

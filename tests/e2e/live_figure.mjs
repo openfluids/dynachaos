@@ -27,7 +27,7 @@ function shownStaticChart(root) {
     `(el) => !el.classList.contains("live") && getComputedStyle(el).display !== "none")`
   );
 }
-const CHROME_CMDS = ["google-chrome", "google-chrome-stable"];
+const CHROME_CMDS = ["google-chrome", "google-chrome-stable", "chromium"];
 const PAGE_READY_MS = 20_000;
 const FIGURE_MS = 20_000;
 const FIRST_PAINT_MS = 30_000;
@@ -221,16 +221,22 @@ async function stopChild(child, { group = false } = {}) {
   } catch {
     try {
       child.kill("SIGTERM");
-    } catch {}
+    } catch {
+      /* The process may have already exited. */
+    }
   }
   const outcome = await Promise.race([exited.then(() => "exited"), sleep(2_000).then(() => "timeout")]);
   if (outcome === "timeout") {
     try {
       if (group) process.kill(-pid, "SIGKILL");
-    } catch {}
+    } catch {
+      /* The process group may already be gone. */
+    }
     try {
       child.kill("SIGKILL");
-    } catch {}
+    } catch {
+      /* The process may have already exited. */
+    }
     await Promise.race([exited, sleep(1_000)]);
   }
 }
@@ -241,12 +247,16 @@ async function removeProfile() {
     try {
       rmSync(profile, { recursive: true, force: true });
       if (!existsSync(profile)) return;
-    } catch {}
+    } catch {
+      /* Retry while Chrome releases the profile. */
+    }
     await sleep(250);
   }
   try {
     rmSync(profile, { recursive: true, force: true });
-  } catch {}
+  } catch {
+    console.warn("Could not delete the temporary Chrome profile.");
+  }
 }
 
 async function cleanup() {
@@ -261,7 +271,9 @@ const watchdog = setTimeout(() => {
   console.log(`FAIL the browser check ran past ${WATCHDOG_MS / 1000} s`);
   try {
     dumpConsole();
-  } catch {}
+  } catch {
+    /* Cleanup must still run if the console is unavailable. */
+  }
   cleanup().finally(() => process.exit(1));
 }, WATCHDOG_MS);
 
@@ -275,6 +287,7 @@ chromeArgs = [
   "--disable-gpu",
   "--no-sandbox",
   "--no-first-run",
+  "--disable-extensions",
   "--enable-blink-features=PrefersReducedData",
   `--user-data-dir=${profile}`,
   `--remote-debugging-port=${cdpPort}`,
@@ -403,7 +416,9 @@ try {
       await Promise.race([attachChain, sleep(5_000)]);
       try {
         if (await ev(expression)) return true;
-      } catch {}
+      } catch {
+        /* Navigation can replace the execution context between polls. */
+      }
       await sleep(step);
     }
     return false;
@@ -431,7 +446,9 @@ try {
     try {
       const hooked = await ev("window.__dcLog || []");
       if (Array.isArray(hooked)) debugLogs.push(...hooked);
-    } catch {}
+    } catch {
+      /* A closed tab has no debug log. */
+    }
   };
   const load = async (url = pageUrl) => {
     await send("Page.navigate", { url });
@@ -441,13 +458,15 @@ try {
   };
   const stats = () => ev(`${F} && ${F}._live ? ${F}._live.stats() : null`);
   const wasmHits = (from) =>
-    events.slice(from).filter(
-      (e) =>
-        e.method === "Network.requestWillBeSent" &&
-        e.params &&
-        e.params.request &&
-        WASM_RE.test(e.params.request.url),
-    );
+    events
+      .slice(from)
+      .filter(
+        (e) =>
+          e.method === "Network.requestWillBeSent" &&
+          e.params &&
+          e.params.request &&
+          WASM_RE.test(e.params.request.url),
+      );
   const attachedWorkers = () => [...attached.values()].filter((t) => t && t.type === "worker");
   const imgShown = () =>
     ev(`(() => {
@@ -480,7 +499,11 @@ try {
   const firstPaint = await waitFor(`!!${F}._live && ${F}._live.stats().painted >= 1`, FIRST_PAINT_MS, 50);
   await attachChain;
   const sFirst = await stats();
-  check("the first coarse tile is painted", firstPaint && sFirst && sFirst.painted >= 1, JSON.stringify(sFirst));
+  check(
+    "the first coarse tile is painted",
+    firstPaint && sFirst && sFirst.painted >= 1,
+    JSON.stringify(sFirst),
+  );
   check("pressing interact spawns workers", !!(sFirst && sFirst.workerCount >= 1), JSON.stringify(sFirst));
 
   const captured = firstPaint
@@ -541,7 +564,9 @@ try {
 
   check(
     "the picture changes between the coarse pass and the refined pass",
-    Boolean(captured && refined && lastPainted > coarsePainted && compare && compare.comparable && compare.differ),
+    Boolean(
+      captured && refined && lastPainted > coarsePainted && compare && compare.comparable && compare.differ,
+    ),
     JSON.stringify({ captured, coarsePainted, refinedPainted: lastPainted, refined, compare }),
   );
   const kernelPaintDone = await waitFor(
@@ -637,13 +662,9 @@ try {
       URL.revokeObjectURL(url);
     }
   })()`);
-  const referenceSamples = reference && Array.isArray(reference.samples)
-    ? reference.samples
-    : [];
+  const referenceSamples = reference && Array.isArray(reference.samples) ? reference.samples : [];
   const referenceMs = median(referenceSamples);
-  console.log(
-    `flagship full paint: ${kernelElapsed} ms, hang ceiling ${KERNEL_PAINT_MS} ms`,
-  );
+  console.log(`flagship full paint: ${kernelElapsed} ms, hang ceiling ${KERNEL_PAINT_MS} ms`);
   check(
     "the flagship's first full paint finishes within the hang ceiling",
     Boolean(kernelPaintDone && kernelElapsed <= KERNEL_PAINT_MS),
@@ -659,13 +680,12 @@ try {
     "the flagship kernel cost stays within the same-run wasm-worker reference budget",
     Boolean(
       kernelPaintDone &&
-        finest.ms.length >= 16 &&
-        Number.isFinite(kernelP25Ratio) &&
-        kernelP25Ratio <= KERNEL_RATIO_LIMIT,
+      finest.ms.length >= 16 &&
+      Number.isFinite(kernelP25Ratio) &&
+      kernelP25Ratio <= KERNEL_RATIO_LIMIT,
     ),
     `p25 ratio ${kernelP25Ratio} = interpolated p25 computeMs ${kernelP25Ms} / wasm-worker reference ${referenceMs} ms, limit ${KERNEL_RATIO_LIMIT}, p10 ${kernelP10Ratio}, p50 ${kernelP50Ratio}, level ${finest.level}, finest tiles ${finest.ms.length}, paint events ${paintedTiles.length}, done ${kernelPaintDone}, ref error ${reference && reference.error}`,
   );
-
 
   const sLive = await stats();
   const nIter = sLive && sLive.nIter ? sLive.nIter : 2000;
@@ -685,11 +705,7 @@ try {
   check("rho = 0 at (Omega 0.08, K 0.12)", c !== null && Math.abs(c) <= tol, c);
   const d = await sampleWhenReady(0.08, 0.03);
   check("rho ~ 0.0743 at (Omega 0.08, K 0.03)", d !== null && Math.abs(d - 0.0743) < 0.03, d);
-  check(
-    "readout at locked (Omega 0.05, K 0.12) is 0 to 1e-12",
-    a !== null && Math.abs(a) <= 1e-12,
-    a,
-  );
+  check("readout at locked (Omega 0.05, K 0.12) is 0 to 1e-12", a !== null && Math.abs(a) <= 1e-12, a);
   const displayTol = 1 / 256;
   const readoutPairs = [
     [0.05, 0.12, a],
@@ -710,10 +726,7 @@ try {
     const rasterVal = await ev(
       `${F}._live && typeof ${F}._live.rasterSample === "function" ? ${F}._live.rasterSample(${omega}, ${K}) : null`,
     );
-    const ok =
-      rasterVal !== null &&
-      Number.isFinite(rasterVal) &&
-      Math.abs(value - rasterVal) <= displayTol;
+    const ok = rasterVal !== null && Number.isFinite(rasterVal) && Math.abs(value - rasterVal) <= displayTol;
     vsRaster.push({ omega, K, value, raster: rasterVal, ok });
   }
   check(
@@ -812,6 +825,8 @@ try {
     }),
   );
 
+  // A background tab pauses the tile queue. Keep the view under test in front.
+  await send("Page.bringToFront");
   const sBeforeView = await stats();
   if (sBeforeView && (await ev(`!!${F}._live && typeof ${F}._live.setView === "function"`))) {
     await ev(`(${F}._live.setView({ omegaMin: 0, omegaMax: 0.3, kMin: 0, kMax: 0.15 }), true)`);
@@ -848,13 +863,18 @@ try {
   // The cursor from the ArrowRight above sits at ~0.548, outside the new
   // [0, 0.3] domain. The first ArrowLeft must read the snapped position
   // (0.3, the last of the 32 grid points); stepping off it would read 0.2903.
-  await ev(`(() => { const c = ${liveCanvasSel}; if (c) c.focus(); return document.activeElement === c; })()`);
+  await ev(
+    `(() => { const c = ${liveCanvasSel}; if (c) c.focus(); return document.activeElement === c; })()`,
+  );
   await pressKey("ArrowLeft");
   const snapOmega = await ev(tipField(0));
   check(
     "the first arrow after a view change reads the snapped position",
     snapOmega !== null && Math.abs(snapOmega - 0.3) < 0.005,
-    JSON.stringify({ snapOmega, tip: await ev(`(${liveCanvasSel}) ? ${F}.querySelector(".readout").textContent : null`) }),
+    JSON.stringify({
+      snapOmega,
+      tip: await ev(`(${liveCanvasSel}) ? ${F}.querySelector(".readout").textContent : null`),
+    }),
   );
   await pressKey("ArrowLeft");
   const stepOmega = await ev(tipField(0));
@@ -867,7 +887,9 @@ try {
   // Zooming out about the cursor clamps the y domain at its lower edge, so
   // the K midline moves (0.075 -> 0.1) while Omega stays put. A stale tip
   // would keep the old K line.
-  await ev(`(() => { const tip = ${F}.querySelector(".readout"); window.__dcTip = tip ? tip.textContent : null; return true; })()`);
+  await ev(
+    `(() => { const tip = ${F}.querySelector(".readout"); window.__dcTip = tip ? tip.textContent : null; return true; })()`,
+  );
   await pressKey("ArrowDown");
   const tipAfterZoom = await waitFor(
     `(() => {
@@ -882,12 +904,17 @@ try {
     "a keyboard zoom re-renders the shown tip at the same Omega",
     Boolean(
       tipAfterZoom &&
-        zoomOmega !== null &&
-        Math.abs(zoomOmega - 0.2903) < 0.005 &&
-        zoomK !== null &&
-        Math.abs(zoomK - 0.1) < 0.005,
+      zoomOmega !== null &&
+      Math.abs(zoomOmega - 0.2903) < 0.005 &&
+      zoomK !== null &&
+      Math.abs(zoomK - 0.1) < 0.005,
     ),
-    JSON.stringify({ tipAfterZoom, zoomOmega, zoomK, tip: await ev(`${F}.querySelector(".readout").textContent`) }),
+    JSON.stringify({
+      tipAfterZoom,
+      zoomOmega,
+      zoomK,
+      tip: await ev(`${F}.querySelector(".readout").textContent`),
+    }),
   );
 
   // A hidden tip must stay hidden through a keyboard zoom.
@@ -899,13 +926,18 @@ try {
   // A degenerate domain must be clamped like zoomAt's, so the arrow readout
   // still shows a finite Omega instead of dividing by zero.
   await ev(`(${F}._live.setView({ omegaMin: 0.5, omegaMax: 0.5, kMin: 0.1, kMax: 0.1 }), true)`);
-  await ev(`(() => { const c = ${liveCanvasSel}; if (c) c.focus(); return document.activeElement === c; })()`);
+  await ev(
+    `(() => { const c = ${liveCanvasSel}; if (c) c.focus(); return document.activeElement === c; })()`,
+  );
   await pressKey("ArrowLeft");
   const degOmega = await ev(tipField(0));
   check(
     "a degenerate setView domain still reads a finite Omega",
     degOmega !== null && Number.isFinite(degOmega),
-    JSON.stringify({ degOmega, tip: await ev(`(${liveCanvasSel}) ? ${F}.querySelector(".readout").textContent : null`) }),
+    JSON.stringify({
+      degOmega,
+      tip: await ev(`(${liveCanvasSel}) ? ${F}.querySelector(".readout").textContent : null`),
+    }),
   );
 
   // ---- devil's staircase: rho(A) live at a slider-chosen D ----
@@ -919,22 +951,14 @@ try {
     await ev(`${S} ? JSON.stringify(${S}.dataset) : "no figure"`),
   );
   await ev(`(${S}.querySelector(".act-interact").click(), true)`);
-  const stFirstPaint = await waitFor(
-    `!!${S}._live && ${S}._live.stats().painted >= 1`,
-    FIRST_PAINT_MS,
-    50,
-  );
+  const stFirstPaint = await waitFor(`!!${S}._live && ${S}._live.stats().painted >= 1`, FIRST_PAINT_MS, 50);
   const stStats = await ev(`${S} && ${S}._live ? ${S}._live.stats() : null`);
   check(
     "the staircase's first tile is painted",
     stFirstPaint && stStats && stStats.painted >= 1,
     JSON.stringify(stStats),
   );
-  const stRefined = await waitFor(
-    `!!${S}._live && ${S}._live.stats().points > 64`,
-    REFINE_MS,
-    150,
-  );
+  const stRefined = await waitFor(`!!${S}._live && ${S}._live.stats().points > 64`, REFINE_MS, 150);
   check(
     "the staircase curve refines past the coarse tile",
     Boolean(stFirstPaint && stRefined),
@@ -966,11 +990,11 @@ try {
     "the staircase control label and title use the caption's K and Ω and not D or A",
     Boolean(
       stLabels &&
-        stLabels.controlLabel.includes("\u03a9") &&
-        !stLabels.controlLabel.includes("D") &&
-        stLabels.titleText.includes("K") &&
-        stLabels.titleText.includes("\u03a9") &&
-        !stLabels.titleText.includes("\u03c1(A)"),
+      stLabels.controlLabel.includes("\u03a9") &&
+      !stLabels.controlLabel.includes("D") &&
+      stLabels.titleText.includes("K") &&
+      stLabels.titleText.includes("\u03a9") &&
+      !stLabels.titleText.includes("\u03c1(A)"),
     ),
     JSON.stringify(stLabels),
   );
@@ -985,7 +1009,10 @@ try {
   })()`);
   check(
     "the staircase readout is the point kernel at (D, A)",
-    stWired != null && stWired.ready === true && stWired.direct !== null && stWired.readout === stWired.direct,
+    stWired != null &&
+      stWired.ready === true &&
+      stWired.direct !== null &&
+      stWired.readout === stWired.direct,
     JSON.stringify(stWired),
   );
 
@@ -1031,10 +1058,10 @@ try {
     "the staircase tip reads the point value at the cursor's A",
     Boolean(
       stTipVals &&
-        Number.isFinite(stTipVals.a) &&
-        Number.isFinite(stTipVals.rho) &&
-        stExpected !== null &&
-        Math.abs(stTipVals.rho - stExpected) < 5e-3,
+      Number.isFinite(stTipVals.a) &&
+      Number.isFinite(stTipVals.rho) &&
+      stExpected !== null &&
+      Math.abs(stTipVals.rho - stExpected) < 5e-3,
     ),
     JSON.stringify({ stTipVals, stExpected }),
   );
@@ -1101,11 +1128,7 @@ try {
     await ev(`${A} ? JSON.stringify(${A}.dataset) : "no figure"`),
   );
   await ev(`(${A}.querySelector(".act-interact").click(), true)`);
-  const atFirstPaint = await waitFor(
-    `!!${A}._live && ${A}._live.stats().painted >= 1`,
-    FIRST_PAINT_MS,
-    50,
-  );
+  const atFirstPaint = await waitFor(`!!${A}._live && ${A}._live.stats().painted >= 1`, FIRST_PAINT_MS, 50);
   const atStats0 = await atStats();
   check(
     "the attractor cloud is painted at the default D",
@@ -1133,10 +1156,7 @@ try {
   })()`);
   check(
     "a plotted state equals the kernel's at the same (A, D, n)",
-    atCheck != null &&
-      atCheck.x === atCheck.kx &&
-      atCheck.y === atCheck.ky &&
-      atCheck.n === atCheck.nPlot,
+    atCheck != null && atCheck.x === atCheck.kx && atCheck.y === atCheck.ky && atCheck.n === atCheck.nPlot,
     JSON.stringify(atCheck),
   );
 
@@ -1177,9 +1197,7 @@ try {
   })()`);
   check(
     "after the move the cloud is the new D's orbit",
-    atMovedCheck != null &&
-      atMovedCheck.D === Number(atSet) &&
-      atMovedCheck.x === atMovedCheck.kx,
+    atMovedCheck != null && atMovedCheck.D === Number(atSet) && atMovedCheck.x === atMovedCheck.kx,
     JSON.stringify(atMovedCheck),
   );
 
@@ -1193,11 +1211,7 @@ try {
     n.dispatchEvent(new Event("change", { bubbles: true }));
     return true;
   })()`);
-  const atN = await waitFor(
-    `!!${A}._live && ${A}._live.stats().points === 512`,
-    FIRST_PAINT_MS,
-    100,
-  );
+  const atN = await waitFor(`!!${A}._live && ${A}._live.stats().points === 512`, FIRST_PAINT_MS, 100);
 
   // The slider's top end is capped below the measured escape boundary, so
   // even its maximum paints a bounded, finite cloud. A range input snaps
@@ -1224,11 +1238,11 @@ try {
     "at the slider's top the orbit is still bounded and finite",
     Boolean(
       atTopSet === String(atTop ? atTop.max : "") &&
-        atTopPaint &&
-        atTop &&
-        atTop.D === atTop.max &&
-        atTop.painted >= 1 &&
-        atTop.finite,
+      atTopPaint &&
+      atTop &&
+      atTop.D === atTop.max &&
+      atTop.painted >= 1 &&
+      atTop.finite,
     ),
     JSON.stringify({ atTopSet, atTop }),
   );
@@ -1248,11 +1262,7 @@ try {
     await ev(`${T} ? JSON.stringify(${T}.dataset) : "no figure"`),
   );
   await ev(`(${T}.querySelector(".act-interact").click(), true)`);
-  const tFirstPaint = await waitFor(
-    `!!${T}._live && ${T}._live.stats().painted >= 1`,
-    FIRST_PAINT_MS,
-    50,
-  );
+  const tFirstPaint = await waitFor(`!!${T}._live && ${T}._live.stats().painted >= 1`, FIRST_PAINT_MS, 50);
   const tStats0 = await tStats();
   check(
     "the torus cloud is painted at the default map and D",
@@ -1281,10 +1291,7 @@ try {
   })()`);
   check(
     "a plotted torus state equals the kernel's at the same (map, A, D, n)",
-    tCheck != null &&
-      tCheck.x === tCheck.kx &&
-      tCheck.y === tCheck.ky &&
-      tCheck.n === tCheck.nProduced,
+    tCheck != null && tCheck.x === tCheck.kx && tCheck.y === tCheck.ky && tCheck.n === tCheck.nProduced,
     JSON.stringify(tCheck),
   );
 
@@ -1350,16 +1357,10 @@ try {
   );
   check(
     "after the move the torus cloud is the new D's orbit",
-    tMovedCheck != null &&
-      tMovedCheck.D === Number(tSet) &&
-      tMovedCheck.x === tMovedCheck.kx,
+    tMovedCheck != null && tMovedCheck.D === Number(tSet) && tMovedCheck.x === tMovedCheck.kx,
     JSON.stringify(tMovedCheck),
   );
-  check(
-    "the n control sets the plotted-state count",
-    Boolean(atN),
-    JSON.stringify(await atStats()),
-  );
+  check("the n control sets the plotted-state count", Boolean(atN), JSON.stringify(await atStats()));
 
   // ---- double devil's staircase: rho_theta and rho_phi over a D window ----
   // The fifth live figure: two curves (rho_theta slate, rho_phi vermilion)
@@ -1376,11 +1377,7 @@ try {
     await ev(`${M} ? JSON.stringify(${M}.dataset) : "no figure"`),
   );
   await ev(`(${M}.querySelector(".act-interact").click(), true)`);
-  const mFirstPaint = await waitFor(
-    `!!${M}._live && ${M}._live.stats().painted >= 1`,
-    FIRST_PAINT_MS,
-    50,
-  );
+  const mFirstPaint = await waitFor(`!!${M}._live && ${M}._live.stats().painted >= 1`, FIRST_PAINT_MS, 50);
   const mStats0 = await mStats();
   check(
     "the double staircase is painted at the defaults",
@@ -1424,10 +1421,7 @@ try {
   })()`);
   check(
     "a plotted rho_theta equals the kernel's at the same D",
-    mCheck != null &&
-      mCheck.y === mCheck.kx &&
-      mCheck.y2 === mCheck.ky2 &&
-      mCheck.n === mCheck.nD,
+    mCheck != null && mCheck.y === mCheck.kx && mCheck.y2 === mCheck.ky2 && mCheck.n === mCheck.nD,
     JSON.stringify(mCheck),
   );
 
@@ -1543,11 +1537,7 @@ try {
     await ev(`${C} ? JSON.stringify(${C}.dataset) : "no figure"`),
   );
   await ev(`(${C}.querySelector(".act-interact").click(), true)`);
-  const cFirstPaint = await waitFor(
-    `!!${C}._live && ${C}._live.stats().painted >= 1`,
-    FIRST_PAINT_MS,
-    50,
-  );
+  const cFirstPaint = await waitFor(`!!${C}._live && ${C}._live.stats().painted >= 1`, FIRST_PAINT_MS, 50);
   const cStats0 = await cStats();
   check(
     "the spacetime field is painted at the defaults",
@@ -1560,10 +1550,7 @@ try {
       `!!(${C} && ${C}.querySelector(".live-params select") && ${C}.querySelector(".live-params input[type=range]") && ${C}.querySelector(".live-params input[type=number]"))`,
     ),
   );
-  check(
-    "the spacetime figure has a play button",
-    await ev(`!!(${C} && ${C}.querySelector(".live-play"))`),
-  );
+  check("the spacetime figure has a play button", await ev(`!!(${C} && ${C}.querySelector(".live-play"))`));
 
   // One plotted value against the kernel computed the same way: the page's
   // own glue module answers cml_spacetime_tile at the figure's current
@@ -1579,9 +1566,7 @@ try {
   })()`);
   check(
     "a plotted field value equals the kernel's at the same (model, eps, sites)",
-    cCheck != null &&
-      cCheck.v === cCheck.kv &&
-      cCheck.rows === cCheck.nRecord,
+    cCheck != null && cCheck.v === cCheck.kv && cCheck.rows === cCheck.nRecord,
     JSON.stringify(cCheck),
   );
   // Move eps under 4x throttle on model A: with the kernel in a worker, no
@@ -1622,7 +1607,6 @@ try {
     cLongest < 100,
     `longest task ${cLongest.toFixed(1)} ms`,
   );
-
 
   // Switch to model C: the selector must move eps into the new model's
   // window (its published default 0.2), repaint a new generation, and
@@ -1687,9 +1671,7 @@ try {
   );
   check(
     "after the move the field is the new eps's run",
-    cMovedCheck != null &&
-      cMovedCheck.eps === Number(cSet) &&
-      cMovedCheck.v === cMovedCheck.kv,
+    cMovedCheck != null && cMovedCheck.eps === Number(cSet) && cMovedCheck.v === cMovedCheck.kv,
     JSON.stringify(cMovedCheck),
   );
 
@@ -1767,9 +1749,9 @@ try {
     "every live-param-name equals the input aria-label without number and never uses internal names",
     Boolean(
       paramLabelsReport &&
-        paramLabelsReport.allMatches &&
-        paramLabelsReport.noneForbidden &&
-        paramLabelsReport.count >= 11,
+      paramLabelsReport.allMatches &&
+      paramLabelsReport.noneForbidden &&
+      paramLabelsReport.count >= 11,
     ),
     JSON.stringify(paramLabelsReport),
   );
@@ -2242,16 +2224,44 @@ try {
   );
 
   // Space-time diagram size criteria: data-area aspect, window fit, centring, stability, other figures unchanged
-  const PUBLISHED_SPACETIME_ASPECT = 1.595588 / 1.751750; // measured 0.910854 from spatiotemporal.py
-  const stDataAspect1440Ok = Boolean(boxes1440 && boxes1440.stDataAspect && Math.abs(boxes1440.stDataAspect - PUBLISHED_SPACETIME_ASPECT) / PUBLISHED_SPACETIME_ASPECT <= 0.05);
-  const stDataAspect390Ok = Boolean(boxes390 && boxes390.stDataAspect && Math.abs(boxes390.stDataAspect - PUBLISHED_SPACETIME_ASPECT) / PUBLISHED_SPACETIME_ASPECT <= 0.05);
+  const PUBLISHED_SPACETIME_ASPECT = 1.595588 / 1.75175; // measured 0.910854 from spatiotemporal.py
+  const stDataAspect1440Ok = Boolean(
+    boxes1440 &&
+    boxes1440.stDataAspect &&
+    Math.abs(boxes1440.stDataAspect - PUBLISHED_SPACETIME_ASPECT) / PUBLISHED_SPACETIME_ASPECT <= 0.05,
+  );
+  const stDataAspect390Ok = Boolean(
+    boxes390 &&
+    boxes390.stDataAspect &&
+    Math.abs(boxes390.stDataAspect - PUBLISHED_SPACETIME_ASPECT) / PUBLISHED_SPACETIME_ASPECT <= 0.05,
+  );
   check(
     "the space-time data area aspect is within 5 % of the published ratio at 1440x900 and 390x844",
     Boolean(stDataAspect1440Ok && stDataAspect390Ok),
     JSON.stringify({
       publishedAspect: PUBLISHED_SPACETIME_ASPECT,
-      at1440: boxes1440 ? { w: boxes1440.stWidth, h: boxes1440.stHeight, pad: boxes1440.stPad, dw: boxes1440.stDataWidth, dh: boxes1440.stDataHeight, aspect: boxes1440.stDataAspect, ok: stDataAspect1440Ok } : null,
-      at390: boxes390 ? { w: boxes390.stWidth, h: boxes390.stHeight, pad: boxes390.stPad, dw: boxes390.stDataWidth, dh: boxes390.stDataHeight, aspect: boxes390.stDataAspect, ok: stDataAspect390Ok } : null,
+      at1440: boxes1440
+        ? {
+            w: boxes1440.stWidth,
+            h: boxes1440.stHeight,
+            pad: boxes1440.stPad,
+            dw: boxes1440.stDataWidth,
+            dh: boxes1440.stDataHeight,
+            aspect: boxes1440.stDataAspect,
+            ok: stDataAspect1440Ok,
+          }
+        : null,
+      at390: boxes390
+        ? {
+            w: boxes390.stWidth,
+            h: boxes390.stHeight,
+            pad: boxes390.stPad,
+            dw: boxes390.stDataWidth,
+            dh: boxes390.stDataHeight,
+            aspect: boxes390.stDataAspect,
+            ok: stDataAspect390Ok,
+          }
+        : null,
     }),
   );
 
@@ -2261,8 +2271,22 @@ try {
     "the space-time canvas client height is at most 0.8 of the window innerHeight at 1440x900 and 390x844",
     Boolean(stWindowFit1440Ok && stWindowFit390Ok),
     JSON.stringify({
-      at1440: boxes1440 ? { h: boxes1440.stHeight, maxH: 0.8 * boxes1440.innerHeight, innerHeight: boxes1440.innerHeight, ok: stWindowFit1440Ok } : null,
-      at390: boxes390 ? { h: boxes390.stHeight, maxH: 0.8 * boxes390.innerHeight, innerHeight: boxes390.innerHeight, ok: stWindowFit390Ok } : null,
+      at1440: boxes1440
+        ? {
+            h: boxes1440.stHeight,
+            maxH: 0.8 * boxes1440.innerHeight,
+            innerHeight: boxes1440.innerHeight,
+            ok: stWindowFit1440Ok,
+          }
+        : null,
+      at390: boxes390
+        ? {
+            h: boxes390.stHeight,
+            maxH: 0.8 * boxes390.innerHeight,
+            innerHeight: boxes390.innerHeight,
+            ok: stWindowFit390Ok,
+          }
+        : null,
     }),
   );
 
@@ -2272,19 +2296,50 @@ try {
     "the space-time canvas is centred within its wrapper when narrower than its column",
     Boolean(stCentering1440Ok && stCentering390Ok),
     JSON.stringify({
-      at1440: boxes1440 ? { cw: boxes1440.stWidth, wrapW: boxes1440.wrapW, leftGap: boxes1440.leftGap, rightGap: boxes1440.rightGap, gapDiff: boxes1440.gapDiff, ok: stCentering1440Ok } : null,
-      at390: boxes390 ? { cw: boxes390.stWidth, wrapW: boxes390.wrapW, leftGap: boxes390.leftGap, rightGap: boxes390.rightGap, gapDiff: boxes390.gapDiff, ok: stCentering390Ok } : null,
+      at1440: boxes1440
+        ? {
+            cw: boxes1440.stWidth,
+            wrapW: boxes1440.wrapW,
+            leftGap: boxes1440.leftGap,
+            rightGap: boxes1440.rightGap,
+            gapDiff: boxes1440.gapDiff,
+            ok: stCentering1440Ok,
+          }
+        : null,
+      at390: boxes390
+        ? {
+            cw: boxes390.stWidth,
+            wrapW: boxes390.wrapW,
+            leftGap: boxes390.leftGap,
+            rightGap: boxes390.rightGap,
+            gapDiff: boxes390.gapDiff,
+            ok: stCentering390Ok,
+          }
+        : null,
     }),
   );
 
   const stStability1440Ok = Boolean(boxes1440 && boxes1440.stable);
-  const stStability390Ok = Boolean(boxes390 && boxes390.stable && boxes390.scrollWidth <= boxes390.clientWidth && boxes390.clientWidth === 390);
+  const stStability390Ok = Boolean(
+    boxes390 &&
+    boxes390.stable &&
+    boxes390.scrollWidth <= boxes390.clientWidth &&
+    boxes390.clientWidth === 390,
+  );
   check(
     "the space-time canvas size is stable at 0.5 s and 1.5 s and the page has no sideways scroll at 390x844",
     Boolean(stStability1440Ok && stStability390Ok),
     JSON.stringify({
       at1440: boxes1440 ? { s05: boxes1440.s05, s15: boxes1440.s15, stable: stStability1440Ok } : null,
-      at390: boxes390 ? { s05: boxes390.s05, s15: boxes390.s15, stable: stStability390Ok, scrollWidth: boxes390.scrollWidth, clientWidth: boxes390.clientWidth } : null,
+      at390: boxes390
+        ? {
+            s05: boxes390.s05,
+            s15: boxes390.s15,
+            stable: stStability390Ok,
+            scrollWidth: boxes390.scrollWidth,
+            clientWidth: boxes390.clientWidth,
+          }
+        : null,
     }),
   );
 
@@ -2504,13 +2559,13 @@ try {
     "a shared link with D=3 clamps to the slider max and paints its orbit",
     Boolean(
       atClamp &&
-        atClampState &&
-        atClampState.D === atClampState.max &&
-        atClampState.rangeValue === atClampState.max &&
-        atClampState.numValue === atClampState.max &&
-        atClampState.title.includes("D = " + atClampState.max) &&
-        atClampState.painted >= 1 &&
-        atClampState.finite,
+      atClampState &&
+      atClampState.D === atClampState.max &&
+      atClampState.rangeValue === atClampState.max &&
+      atClampState.numValue === atClampState.max &&
+      atClampState.title.includes("D = " + atClampState.max) &&
+      atClampState.painted >= 1 &&
+      atClampState.finite,
     ),
     JSON.stringify(atClampState),
   );
@@ -2558,11 +2613,7 @@ try {
     JSON.stringify({ ...narrowState, held: Boolean(held), imgShown: narrowShown }),
   );
   await ev(`(${S}.querySelector(".act-interact").click(), true)`);
-  const narrowAsked = await waitFor(
-    `!!${S}._live && ${S}.dataset.state === "live"`,
-    FIRST_PAINT_MS,
-    100,
-  );
+  const narrowAsked = await waitFor(`!!${S}._live && ${S}.dataset.state === "live"`, FIRST_PAINT_MS, 100);
   check(
     "a narrow viewport still goes live when the reader asks",
     Boolean(narrowAsked),
@@ -2590,15 +2641,14 @@ try {
   await waitFor(`!!${F}`, FIGURE_MS);
   await installLogHook();
   await ev(`(${F}.querySelector(".act-interact").click(), true)`);
-  const hashPaint = await waitFor(
-    `!!${F}._live && ${F}._live.stats().painted >= 1`,
-    FIRST_PAINT_MS,
-    50,
-  );
+  const hashPaint = await waitFor(`!!${F}._live && ${F}._live.stats().painted >= 1`, FIRST_PAINT_MS, 50);
   const hashLogs = await debugLines();
   check(
     "the #live-debug hash turns telemetry on",
-    Boolean(hashPaint && hashLogs.some((line) => line.includes('"event":"paint"') || line.includes('"event":"issue"'))),
+    Boolean(
+      hashPaint &&
+      hashLogs.some((line) => line.includes('"event":"paint"') || line.includes('"event":"issue"')),
+    ),
     JSON.stringify({ hash: await ev("location.hash"), sample: hashLogs.slice(0, 2) }),
   );
 
@@ -2608,23 +2658,19 @@ try {
   await waitFor(`!!${F}`, FIGURE_MS);
   await installLogHook();
   await ev(`(${F}.querySelector(".act-interact").click(), true)`);
-  const quietPaint = await waitFor(
-    `!!${F}._live && ${F}._live.stats().painted >= 1`,
-    FIRST_PAINT_MS,
-    50,
-  );
+  const quietPaint = await waitFor(`!!${F}._live && ${F}._live.stats().painted >= 1`, FIRST_PAINT_MS, 50);
   const quietLogs = await debugLines();
   check(
     "telemetry stays off without #live-debug, ?debug=1, or localStorage",
     Boolean(quietPaint && quietLogs.length === 0),
-    JSON.stringify({ hash: await ev("location.hash"), search: await ev("location.search"), sample: quietLogs.slice(0, 2) }),
+    JSON.stringify({
+      hash: await ev("location.hash"),
+      search: await ev("location.search"),
+      sample: quietLogs.slice(0, 2),
+    }),
   );
   const quietBox = await ev(`!!${F}.querySelector(".live-debug-report")`);
-  check(
-    "without debug mode no debug report box exists in the DOM",
-    !quietBox,
-    JSON.stringify({ quietBox }),
-  );
+  check("without debug mode no debug report box exists in the DOM", !quietBox, JSON.stringify({ quietBox }));
 
   // ---- staircase y-fit and the Greek plot titles ----
   // A fresh navigation, since the flagship zooms above put ?fig= in
@@ -2667,9 +2713,9 @@ try {
     "the automatic y-fit leaves the staircase unmodified and the URL clean",
     Boolean(
       gkDom &&
-        gkDom.modified === false &&
-        gkDom.badge === false &&
-        !new URLSearchParams(gkDom.search).has("fig"),
+      gkDom.modified === false &&
+      gkDom.badge === false &&
+      !new URLSearchParams(gkDom.search).has("fig"),
     ),
     JSON.stringify(gkDom),
   );
@@ -2765,7 +2811,11 @@ try {
   check(
     "at 390x844 touch targets in .controls stay at least 44 px high",
     Boolean(phoneControls && phoneControls.allH44),
-    JSON.stringify(phoneControls ? phoneControls.buttons.map((b) => ({ text: b.text, h: b.rect.height, ok: b.h44 })) : "missing"),
+    JSON.stringify(
+      phoneControls
+        ? phoneControls.buttons.map((b) => ({ text: b.text, h: b.rect.height, ok: b.h44 }))
+        : "missing",
+    ),
   );
 
   const phoneCitationWs = await ev(`getComputedStyle(document.querySelector(".citation")).whiteSpace`);
@@ -2788,7 +2838,6 @@ try {
     Boolean(phone390Links && phone390Links.allInside && phone390Links.allWrap),
     JSON.stringify(phone390Links),
   );
-
 
   // Figure scrollIntoView at 390x844
   const figScroll390 = await measureHeaderButtons();
@@ -2920,7 +2969,6 @@ try {
     JSON.stringify(phone360Math),
   );
 
-
   // ---- desktop layout (1440x900) ----
   await send("Emulation.setDeviceMetricsOverride", {
     width: 1440,
@@ -2986,7 +3034,14 @@ try {
   })()`);
   check(
     "exactly six elements with class live-tag exist beside interact with browser title and live text",
-    Boolean(tagReport && tagReport.countOk && tagReport.eachHasOne && tagReport.besideInteract && tagReport.textsOk && tagReport.titlesOk),
+    Boolean(
+      tagReport &&
+      tagReport.countOk &&
+      tagReport.eachHasOne &&
+      tagReport.besideInteract &&
+      tagReport.textsOk &&
+      tagReport.titlesOk,
+    ),
     JSON.stringify(tagReport),
   );
 
@@ -3021,13 +3076,13 @@ try {
     "the visible hint under every live figure is at most 80 characters with the full list behind help toggle",
     Boolean(
       hintReport &&
-        hintReport.shortLen > 0 &&
-        hintReport.shortLen <= 80 &&
-        hintReport.initialHidden &&
-        hintReport.toggledVisible &&
-        hintReport.closedAgain &&
-        hintReport.hasTap &&
-        hintReport.hasLive,
+      hintReport.shortLen > 0 &&
+      hintReport.shortLen <= 80 &&
+      hintReport.initialHidden &&
+      hintReport.toggledVisible &&
+      hintReport.closedAgain &&
+      hintReport.hasTap &&
+      hintReport.hasLive,
     ),
     JSON.stringify(hintReport),
   );
@@ -3075,11 +3130,11 @@ try {
   const shared1440_30 = await measureShared(S);
   const settled1440 = Boolean(
     shared1440_03 &&
-      shared1440_03.inView &&
-      shared1440_10 &&
-      shared1440_10.inView &&
-      shared1440_30 &&
-      shared1440_30.inView,
+    shared1440_03.inView &&
+    shared1440_10 &&
+    shared1440_10.inView &&
+    shared1440_30 &&
+    shared1440_30.inView,
   );
   const visibleDLabel = await ev(`(() => {
     const el = ${S} && ${S}.querySelector('.live-param[data-param="D"] .live-param-name');
@@ -3089,10 +3144,10 @@ try {
     "at 1440x900 a shared link scrolls the figure into view and shows the opened note",
     Boolean(
       settled1440 &&
-        shared1440_30.hasButton &&
-        visibleDLabel &&
-        visibleDLabel !== "D" &&
-        shared1440_30.noteText.includes("Opened with " + visibleDLabel + " = 0.4 from the link"),
+      shared1440_30.hasButton &&
+      visibleDLabel &&
+      visibleDLabel !== "D" &&
+      shared1440_30.noteText.includes("Opened with " + visibleDLabel + " = 0.4 from the link"),
     ),
     JSON.stringify({ t03: shared1440_03, t10: shared1440_10, t30: shared1440_30, visibleDLabel }),
   );
@@ -3114,13 +3169,12 @@ try {
     "at 1440x900 desktop tap targets for .hint-toggle and .live-link-reset are unchanged from HEAD",
     Boolean(
       tapTargets1440 &&
-        tapTargets1440.toggleH < 25 &&
-        tapTargets1440.toggleW < 40 &&
-        tapTargets1440.resetH < 25,
+      tapTargets1440.toggleH < 25 &&
+      tapTargets1440.toggleW < 40 &&
+      tapTargets1440.resetH < 25,
     ),
     JSON.stringify(tapTargets1440),
   );
-
 
   // Reset at 1440x900 returns to default
   await ev(`(${S}.querySelector(".live-link-note button").click(), true)`);
@@ -3207,20 +3261,20 @@ try {
   const shared390_30 = await measureShared(S);
   const settled390 = Boolean(
     shared390_03 &&
-      shared390_03.inView &&
-      shared390_10 &&
-      shared390_10.inView &&
-      shared390_30 &&
-      shared390_30.inView,
+    shared390_03.inView &&
+    shared390_10 &&
+    shared390_10.inView &&
+    shared390_30 &&
+    shared390_30.inView,
   );
   check(
     "at 390x844 a shared link scrolls the figure into view and shows the opened note",
     Boolean(
       settled390 &&
-        shared390_30.hasButton &&
-        visibleDLabel &&
-        visibleDLabel !== "D" &&
-        shared390_30.noteText.includes("Opened with " + visibleDLabel + " = 0.4 from the link"),
+      shared390_30.hasButton &&
+      visibleDLabel &&
+      visibleDLabel !== "D" &&
+      shared390_30.noteText.includes("Opened with " + visibleDLabel + " = 0.4 from the link"),
     ),
     JSON.stringify({ t03: shared390_03, t10: shared390_10, t30: shared390_30, visibleDLabel }),
   );
@@ -3288,7 +3342,6 @@ try {
     Boolean(tapTargets390 && tapTargets390.resetOk),
     JSON.stringify(tapTargets390 ? tapTargets390.resetRect : "missing"),
   );
-
 
   // Reset at 390x844 returns to default
   await ev(`(${S}.querySelector(".live-link-note button").click(), true)`);
@@ -3391,9 +3444,19 @@ try {
     const heroLinksCount = await ev(`document.querySelectorAll("header.hero a[href='gallery.html']").length`);
     const ok = Boolean(
       heroLinksCount === 1 &&
-      desktop && desktop.found && desktop.inVp && desktop.href === "gallery.html" && desktop.text === "all figures as a gallery" &&
-      phone && phone.found && phone.inVp && phone.href === "gallery.html" && phone.text === "all figures as a gallery" &&
-      lightColor && darkColor && lightColor !== darkColor
+      desktop &&
+      desktop.found &&
+      desktop.inVp &&
+      desktop.href === "gallery.html" &&
+      desktop.text === "all figures as a gallery" &&
+      phone &&
+      phone.found &&
+      phone.inVp &&
+      phone.href === "gallery.html" &&
+      phone.text === "all figures as a gallery" &&
+      lightColor &&
+      darkColor &&
+      lightColor !== darkColor,
     );
     return { ok, desktop, phone, heroLinksCount, lightColor, darkColor };
   })();
@@ -3416,7 +3479,7 @@ try {
   await waitFor("document.readyState === 'complete'", PAGE_READY_MS);
 
   const galleryHeaderReport = await ev(`(() => {
-    const a = document.querySelector(".header a[href='index.html']");
+    const a = document.querySelector("nav a[href='index.html']");
     if (!a) return { found: false };
     return {
       found: true,
@@ -3431,68 +3494,38 @@ try {
       galleryHeaderReport &&
       galleryHeaderReport.found &&
       galleryHeaderReport.href === "index.html" &&
-      galleryHeaderReport.text === "back to the paper" &&
+      /back to the paper/i.test(galleryHeaderReport.text) &&
       paperFooterLink &&
       paperFooterLink.href === "gallery.html" &&
-      paperFooterLink.text === "Figure index"
+      paperFooterLink.text === "Figure index",
     ),
     JSON.stringify({ galleryHeaderReport, paperFooterLink }),
   );
 
-  // ---- gallery alt text: every .card-image has caption alt, lightbox keeps alt empty until set ----
+  // The visible caption names the link. Only the full-size image repeats it as alt text.
   const galleryAltReport = await ev(`(() => {
-    const cards = Array.from(document.querySelectorAll(".card"));
-    if (cards.length === 0) return { ok: false, reason: "no cards found" };
-    let matched = 0;
-    const mismatched = [];
-    for (const card of cards) {
-      const img = card.querySelector(".card-image");
-      const cap = card.querySelector(".card-caption");
-      const fn = card.querySelector(".card-filename");
-      if (!img || !cap || !fn) {
-        mismatched.push({ reason: "missing elements in card" });
-        continue;
-      }
-      const alt = img.getAttribute("alt");
-      const captionText = (cap.textContent || "").trim();
-      const filenameText = (fn.textContent || "").trim();
-      if (!alt || alt === filenameText || alt !== captionText) {
-        mismatched.push({ alt, captionText, filenameText });
-      } else {
-        matched++;
-      }
-    }
-    const lbImg = document.getElementById("lightbox-image");
-    const lbInitialAlt = lbImg ? lbImg.getAttribute("alt") : null;
-
-    let lbSetAlt = null;
-    if (cards.length > 0 && lbImg) {
-      cards[0].click();
-      lbSetAlt = lbImg.getAttribute("alt");
-      const closeBtn = document.querySelector(".lightbox-close");
-      if (closeBtn) closeBtn.click();
-    }
-
-    const firstCardCap = (cards[0]?.querySelector(".card-caption")?.textContent || "").trim();
-    const ok = Boolean(
-      mismatched.length === 0 &&
-      matched === cards.length &&
-      lbInitialAlt === "" &&
-      lbSetAlt === firstCardCap
-    );
-    return {
-      ok,
-      total: cards.length,
-      matched,
-      mismatched: mismatched.slice(0, 3),
-      lbInitialAlt,
-      lbSetAlt,
-      firstCardCap,
-    };
+    const cards = [...document.querySelectorAll("a.card")];
+    const viewer = document.querySelector("dialog");
+    const image = viewer?.querySelector("img");
+    if (!image || !cards.length) return { ok: false, reason: "missing viewer or cards" };
+    const invalid = cards.filter(card => {
+      const caption = card.querySelector("span")?.textContent.trim();
+      return !caption || caption.endsWith(".png") || !card.href.endsWith(".png") ||
+        card.querySelector("img")?.getAttribute("alt") !== "";
+    });
+    const first = cards[0];
+    first.focus();
+    first.click();
+    const opened = viewer.open && image.src === first.href &&
+      image.alt === first.querySelector("span")?.textContent &&
+      document.activeElement === viewer.querySelector("button");
+    viewer.querySelector("button")?.click();
+    const closed = !viewer.open && document.activeElement === first;
+    return { ok: !invalid.length && opened && closed, invalid: invalid.length, opened, closed };
   })()`);
 
   check(
-    "every .card-image has alt matching card-caption differing from filename and lightbox keeps alt empty until set",
+    "gallery links have captions and the full-size viewer restores keyboard focus",
     galleryAltReport.ok,
     JSON.stringify(galleryAltReport),
   );
@@ -3580,7 +3613,9 @@ try {
     })()`);
     check(
       "under prefers-reduced-data the staircase keeps its PNG or JSON chart and mounts no slider",
-      Boolean(stReduced && stReduced.shown && !stReduced.liveCanvas && !stReduced.slider && !stReduced.hasLive),
+      Boolean(
+        stReduced && stReduced.shown && !stReduced.liveCanvas && !stReduced.slider && !stReduced.hasLive,
+      ),
       JSON.stringify(stReduced),
     );
     // The attractors figure under reduced data: same rule — the published
@@ -3602,7 +3637,9 @@ try {
     })()`);
     check(
       "under prefers-reduced-data the attractors figure keeps its PNG and mounts no slider",
-      Boolean(atReduced && atReduced.shown && !atReduced.liveCanvas && !atReduced.slider && !atReduced.hasLive),
+      Boolean(
+        atReduced && atReduced.shown && !atReduced.liveCanvas && !atReduced.slider && !atReduced.hasLive,
+      ),
       JSON.stringify(atReduced),
     );
     // The torus figure under reduced data: same rule — the published
@@ -3627,7 +3664,14 @@ try {
     })()`);
     check(
       "under prefers-reduced-data the torus figure keeps its PNG and mounts no controls",
-      Boolean(tReduced && tReduced.shown && !tReduced.liveCanvas && !tReduced.slider && !tReduced.selector && !tReduced.hasLive),
+      Boolean(
+        tReduced &&
+        tReduced.shown &&
+        !tReduced.liveCanvas &&
+        !tReduced.slider &&
+        !tReduced.selector &&
+        !tReduced.hasLive,
+      ),
       JSON.stringify(tReduced),
     );
     // The double staircase under reduced data: same rule — the published
@@ -3651,7 +3695,14 @@ try {
     })()`);
     check(
       "under prefers-reduced-data the double staircase keeps its PNG and mounts no controls",
-      Boolean(mReduced && mReduced.shown && !mReduced.liveCanvas && !mReduced.slider && !mReduced.presets && !mReduced.hasLive),
+      Boolean(
+        mReduced &&
+        mReduced.shown &&
+        !mReduced.liveCanvas &&
+        !mReduced.slider &&
+        !mReduced.presets &&
+        !mReduced.hasLive,
+      ),
       JSON.stringify(mReduced),
     );
     // The space-time figure under reduced data: same rule — the published
@@ -3677,7 +3728,15 @@ try {
     })()`);
     check(
       "under prefers-reduced-data the spacetime figure keeps its PNG and mounts no controls",
-      Boolean(cReduced && cReduced.shown && !cReduced.liveCanvas && !cReduced.slider && !cReduced.selector && !cReduced.play && !cReduced.hasLive),
+      Boolean(
+        cReduced &&
+        cReduced.shown &&
+        !cReduced.liveCanvas &&
+        !cReduced.slider &&
+        !cReduced.selector &&
+        !cReduced.play &&
+        !cReduced.hasLive,
+      ),
       JSON.stringify(cReduced),
     );
   }
