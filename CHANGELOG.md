@@ -3,17 +3,17 @@
 Versions before 0.4.0 were private and unpublished; their entries were
 reconstructed from git history. 0.4.0 is the first public release.
 
-## Unreleased
+## 0.4.4 — 2026-12-31
 
-- Installed figure runs use the installed code even inside a source checkout. Cache source labels match across both layouts.
-
-- Analysis and section reruns now stage outputs before replacing existing files. Reruns preserve POSIX permission bits.
-- Analysis now rejects invalid settings, duplicate keys and complex signals.
+- Fixed installed figure runs picking up a nearby source checkout. Cache labels now match across installation layouts.
+- Fixed analysis and section reruns overwriting previous results on failure. Reruns preserve POSIX permission bits.
+- Fixed silent rounding of large integers in mixed input sequences. Analysis also rejects invalid settings, duplicate keys and complex signals.
 - Fixed Rust correlation counts on strided inputs and corrected backend labels in analysis metadata.
-- Reduced memory use for streaming RQA with a fixed threshold and scalar results.
+- Improved memory use for streaming RQA with a fixed threshold and scalar results.
 - Fixed output verification accepting unreadable PNGs and invalid cache arrays. PNG checks require `dynachaos[viz]`.
+- Fixed Poincaré plots dropping points and metrics from read-only mappings.
 - Fixed gallery numbering and repeated section headings on clean and incremental builds.
-- Retired the standalone [v0.4.3 benchmark examples](https://github.com/openfluids/dynachaos/tree/v0.4.3/examples). The two signal recipes remain in `examples/recipes/`.
+- Removed the standalone [v0.4.3 benchmark examples](https://github.com/openfluids/dynachaos/tree/v0.4.3/examples). The two signal recipes remain in `examples/recipes/`.
 
 ## 0.4.3 — 2026-12-30
 
