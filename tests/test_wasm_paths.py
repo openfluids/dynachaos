@@ -124,3 +124,46 @@ def test_the_build_keeps_encoded_flags_and_a_path_with_a_space(build_module, mon
     assert flags[:2] == ["-C", "opt-level=3"]
     # One argument per pair, even when the folder name holds a space.
     assert f"--remap-path-prefix={spaced}=~" in flags
+
+
+def test_wheel_inventory_paths_and_record(tmp_path):
+    import csv
+    import json
+    from zipfile import ZipFile
+
+    build = _load("build_wheel")
+    source, final = tmp_path / "raw.whl", tmp_path / "final.whl"
+    inventory = "pkg.dist-info/sboms/pkg.cyclonedx.json"
+    record = "pkg.dist-info/RECORD"
+    ref = f"path+{ROOT.as_uri()}/rust/core#dynachaos-core"
+    payload = {"bom-ref": ref, "dependencies": [{"ref": ref}]}
+    entries = {inventory: json.dumps(payload).encode()}
+    for name in ("LICENSE", "NOTICE"):
+        entries[f"pkg.dist-info/licenses/{name}"] = (ROOT / name).read_bytes()
+
+    def write_wheel(binary):
+        entries["dynachaos/_rust.so"] = binary
+        rows = []
+        with ZipFile(source, "w") as wheel:
+            for name, data in entries.items():
+                wheel.writestr(name, data)
+                rows.append(f"{name},{build.checksum(data)},{len(data)}")
+            wheel.writestr(record, "\n".join([*rows, f"{record},,"]))
+
+    write_wheel(b"/home/builder/project")
+    with pytest.raises(ValueError, match="Local build path"):
+        build.prepare_wheel(source, final)
+    assert not final.exists()
+
+    write_wheel(b"extension")
+    build.prepare_wheel(source, final)
+    with ZipFile(final) as wheel:
+        raw = wheel.read(inventory)
+        assert ROOT.as_uri().encode() not in raw
+        normalized = json.loads(raw)
+        assert normalized["dependencies"][0]["ref"] == normalized["bom-ref"]
+        for name, digest, size in csv.reader(wheel.read(record).decode().splitlines()):
+            if name != record:
+                data = wheel.read(name)
+                assert digest == build.checksum(data)
+                assert int(size) == len(data)

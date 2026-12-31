@@ -23,13 +23,21 @@ The second command also checks the fallback in an environment with the extension
 
 ## Check a change
 
-```sh
-uv run --no-sync ruff check src tests scripts benchmarks examples
-uv run --no-sync ruff format --check src tests scripts benchmarks examples
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-```
+Run `mise run check` from the repository root. It checks formatting, lint,
+types, both Python backends, both Rust workspaces, an installed wheel and
+the interactive paper. Install the `wasm32-unknown-unknown` Rust target,
+the wasm-bindgen CLI version in `rust/wasm/Cargo.lock`, Node 22 or newer,
+Chrome or Chromium and Playwright 1.63.0 with WebKit. Set `PLAYWRIGHT_DIR`
+to the directory containing `node_modules/playwright`.
+
+For the seven longer scientific reconstructions, run
+`DYNACHAOS_SLOW=1 uv run --no-sync pytest tests/test_figure_reproducibility.py`.
+Only use `DYNACHAOS_REFERENCE_PLATFORM=1` on the machine that generated the data.
+
+To build local distribution wheels, run `uv run --no-sync python scripts/build_wheel.py`.
+Pass `-i` followed by interpreter paths for a multi-version build. The builder
+remaps Rust paths, normalizes local component references in the software
+inventory and verifies the wheel contents before writing to `dist/`.
 
 For browser changes follow the [WebAssembly build and checks](docs/wasm-architecture.md).
 The browser crate has its own workspace and lockfile.

@@ -5,6 +5,8 @@ reconstructed from git history. 0.4.0 is the first public release.
 
 ## Unreleased
 
+- Installed figure runs use the installed code even inside a source checkout. Cache source labels match across both layouts.
+
 - Analysis and section reruns now stage outputs before replacing existing files. Reruns preserve POSIX permission bits.
 - Analysis now rejects invalid settings, duplicate keys and complex signals.
 - Fixed Rust correlation counts on strided inputs and corrected backend labels in analysis metadata.

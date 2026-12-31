@@ -27,7 +27,7 @@ function shownStaticChart(root) {
     `(el) => !el.classList.contains("live") && getComputedStyle(el).display !== "none")`
   );
 }
-const CHROME_CMDS = ["google-chrome", "google-chrome-stable"];
+const CHROME_CMDS = ["google-chrome", "google-chrome-stable", "chromium"];
 const PAGE_READY_MS = 20_000;
 const FIGURE_MS = 20_000;
 const FIRST_PAINT_MS = 30_000;
