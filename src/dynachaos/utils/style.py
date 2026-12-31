@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 if TYPE_CHECKING:
     from matplotlib.typing import RcKeyType
@@ -350,7 +350,7 @@ def lyap_color(index: int) -> str:
     return LYAP_COLORS[index % len(LYAP_COLORS)]
 
 
-def even_sample(points, max_points):
+def even_sample(points: np.ndarray, max_points: int) -> np.ndarray:
     """Subsample a plot evenly, retaining both endpoints."""
     points = np.asarray(points)
     if points.shape[0] <= max_points:
@@ -473,7 +473,16 @@ def color_for(index: int, theme: str | None = None) -> str:
     return spec.color_cycle[index % len(spec.color_cycle)]
 
 
-def series_style(index: int, theme: str | None = None) -> dict[str, Any]:
+class _SeriesStyle(TypedDict):
+    color: str
+    marker: str
+    markersize: float
+    markerfacecolor: str
+    markeredgewidth: float
+    linewidth: float
+
+
+def series_style(index: int, theme: str | None = None) -> _SeriesStyle:
     """Return canonical series kwargs (color + marker + line weight)."""
     spec = _resolve_theme(theme)
     return {

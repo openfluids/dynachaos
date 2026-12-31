@@ -17,12 +17,13 @@ from __future__ import annotations
 from typing import TypedDict
 
 import numpy as np
+from numpy.typing import NDArray
 
 
 class _Section(TypedDict):
-    crossing_times: np.ndarray
-    crossing_values: np.ndarray
-    planes: dict[str, np.ndarray]
+    crossing_times: NDArray[np.float64]
+    crossing_values: NDArray[np.float64]
+    planes: dict[str, NDArray[np.float64]]
     metrics: dict[str, float | str | int]
     delay: int
     dimension: int
@@ -30,7 +31,7 @@ class _Section(TypedDict):
     mean_signal: float
     sampling_frequency: float
     section_plane_type: str
-    section_points: np.ndarray
+    section_points: NDArray[np.float64]
 
 
 def _coerce_signal(signal: np.ndarray) -> np.ndarray:
@@ -142,7 +143,14 @@ def _quality_metrics(
     }
 
 
-def _empty_result(arr, fs, dimension, interpolation_used, mean_signal, delay_samples) -> _Section:
+def _empty_result(
+    arr: NDArray[np.float64],
+    fs: float,
+    dimension: int,
+    interpolation_used: bool,
+    mean_signal: float,
+    delay_samples: int,
+) -> _Section:
     """Canonical empty Poincare section result."""
     empty = np.empty(0, dtype=np.float64)
     return {

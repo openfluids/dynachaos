@@ -3,10 +3,23 @@
 from __future__ import annotations
 
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
 
 
-def real_float64(values):
+def real_float64(values: ArrayLike) -> NDArray[np.float64]:
     """Reject complex values and lossy conversions before casting."""
+    # A mixed sequence can lose integer bits during NumPy's dtype inference.
+    # Arrays already have a fixed dtype and stay on the vectorized path.
+    if isinstance(values, (list, tuple)):
+        for item in np.asarray(values, dtype=object).flat:
+            if isinstance(item, (int, np.integer)):
+                number = int(item)
+                try:
+                    exact = number == float(number)
+                except OverflowError:
+                    exact = False
+                if not exact:
+                    raise ValueError("expected real values exactly representable as float64")
     input_values = np.asarray(values)
     dtype = input_values.dtype
     if dtype.kind not in "iu" and not (dtype.kind == "f" and dtype.itemsize <= 8):

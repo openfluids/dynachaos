@@ -19,7 +19,7 @@ uv sync --locked --all-extras --no-install-project
 DYNACHAOS_NO_RUST=1 PYTHONPATH=src uv run --no-sync pytest -q -n auto
 ```
 
-The second command also checks the fallback in an environment with the extension installed.
+This setup tests the fallback without installing the compiled extension.
 
 ## Check a change
 

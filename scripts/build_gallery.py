@@ -51,7 +51,8 @@ button{display:block;cursor:pointer;margin:0 0 .5rem auto;padding:.3rem .8rem}
 <body>
 <nav><a href="index.html">← Back to the paper</a>
 <a href="https://github.com/openfluids/dynachaos">dynachaos on GitHub</a></nav>
-<main><h1>Figure gallery</h1>"""
+<main><h1>Figure gallery</h1>
+<p>Figures are grouped by topic. Numbers refer to the paper.</p>"""
 
 FOOTER = """</main>
 <dialog aria-label="Full-size figure">

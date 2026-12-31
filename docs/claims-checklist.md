@@ -16,7 +16,8 @@ was found, and avoid interpreting its numerical value as a tangency estimate.
 
 The [scale report](../benchmarks/results/scale_envelope.md) records a
 42.95× speedup on 1,000 logistic samples. Two reruns on the same machine
-gave 12.03× and 8.86×. The CI configuration times a cold call. With three
+gave 12.03× and 8.86×. Each CI worker reports the median of three timed
+calls without a separate warm-up. With three
 warm-ups and 15 measured calls, Rust took a median 0.67 ms on eight threads
 and 0.88 ms on 24. Record thread count and warm-up when
 [comparing backends](rust-acceleration-roadmap.md).

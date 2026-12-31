@@ -1449,14 +1449,18 @@ def test_nonnegative_int_valueerror_on_invalid_cast():
 
 
 @pytest.mark.parametrize("norm", ["euclidean", "chebyshev"])
-def test_correlation_accepts_numpy_views(norm):
+def test_correlation_accepts_numpy_views(norm: str) -> None:
     from dynachaos.diagnostics.correlation import correlation_integral
 
     series = np.arange(20.0)[::2]
     radii = np.array([2.1, 0.0, 3.1, 0.0])[::2]
-    np.testing.assert_allclose(correlation_integral(series, radii, norm=norm), [0.2, 0.2])
+    np.testing.assert_allclose(
+        correlation_integral(series, radii, norm=norm), [0.2, 0.2], rtol=1e-14, atol=0
+    )
     points = np.asfortranarray(np.column_stack((series, series)))
     np.testing.assert_allclose(
         correlation_integral(points, radii, norm=norm),
         correlation_integral(points.copy(), radii.copy(), norm=norm),
+        rtol=0,
+        atol=0,
     )

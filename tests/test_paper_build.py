@@ -518,7 +518,7 @@ def test_gallery_uses_source_numbers_on_clean_and_repeat_builds(tmp_path, monkey
     monkeypatch.setattr(build_gallery, "SITE", tmp_path)
     monkeypatch.setattr(sys, "argv", ["build_gallery.py"])
     assert build_gallery.main() == 0
-    html = (tmp_path / "gallery.html").read_text()
+    html = (tmp_path / "gallery.html").read_text(encoding="utf-8")
     assert len(set(re.findall(r"<h2>(.*?)</h2>", html))) == 11
     assert sorted(map(int, re.findall(r"<small>Figure (\d+)</small>", html))) == list(range(2, 39))
     for prefix, suffix in [("full", "png"), ("thumbs", "webp")]:
@@ -527,7 +527,7 @@ def test_gallery_uses_source_numbers_on_clean_and_repeat_builds(tmp_path, monkey
         assert all((tmp_path / path).is_file() for path in paths)
     (tmp_path / "index.html").write_text("stale page")
     assert build_gallery.main() == 0
-    assert (tmp_path / "gallery.html").read_text() == html
+    assert (tmp_path / "gallery.html").read_text(encoding="utf-8") == html
 
 
 def test_build_tools_clean_up_after_failure(tmp_path, monkeypatch):
@@ -545,3 +545,25 @@ def test_build_tools_clean_up_after_failure(tmp_path, monkeypatch):
         module.run_pandoc(source)
     assert module.minify_js("// comment\nlet a = 1;") == "let a = 1;"
     assert list(tmp_path.iterdir()) == [source]
+
+
+def test_interrupted_font_subset_preserves_existing_font(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    subset = pytest.importorskip("fontTools.subset")
+    src, dst = tmp_path / "src", tmp_path / "dst"
+    src.mkdir()
+    dst.mkdir()
+    name = "pagella-bold.woff2"
+    (src / name).write_bytes(b"full")
+    (dst / name).write_bytes(b"previous")
+
+    def interrupt(args: list[str]) -> None:
+        Path(args[-1].removeprefix("--output-file=")).write_bytes(b"partial")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(subset, "main", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        _load().copy_and_subset_fonts("text", src, dst)
+    assert (dst / name).read_bytes() == b"previous"
+    assert list(dst.iterdir()) == [dst / name]

@@ -59,7 +59,7 @@ def strip_jsonc(text: str) -> str:
     return "".join(out)
 
 
-def _unique_keys(pairs):
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     obj = {}
     for key, value in pairs:
         if key in obj:

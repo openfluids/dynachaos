@@ -1061,3 +1061,25 @@ def test_png_inspection_rejects_truncation_and_oversize(tmp_path, monkeypatch):
     png.write_bytes(original)
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 10)
     assert runner._inspect_artifact(png, required_keys=())[0] == "invalid"
+
+
+def test_invalid_staged_output_preserves_section(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    section = get_section("sec02_circle_map")
+    dest = tmp_path / section.section_id
+    dest.mkdir()
+    for name in section.output_files:
+        (dest / name).write_bytes(b"previous")
+
+    def incomplete(module_name: str, output_root: Path, profile: str) -> None:
+        stage = output_root / section.section_id
+        assert stage != dest
+        for name in section.output_files:
+            (stage / name).write_bytes(b"")
+
+    monkeypatch.setattr(runner, "_run_module", incomplete)
+    with pytest.raises(RuntimeError, match="malformed NPZ artifact"):
+        run_section(section.section_id, output_root=tmp_path, recompute=True)
+    for name in section.output_files:
+        assert (dest / name).read_bytes() == b"previous"

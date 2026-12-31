@@ -21,6 +21,7 @@ import os
 from typing import TypedDict
 
 import numpy as np
+from numpy.typing import NDArray
 
 try:
     if os.environ.get("DYNACHAOS_NO_RUST"):
@@ -165,20 +166,20 @@ def _multifractal_moments_python(
 
 
 class _Spectrum(TypedDict):
-    q: np.ndarray
-    box_sizes: np.ndarray
-    ln_scales: np.ndarray
-    tau: np.ndarray
-    Dq: np.ndarray
-    alpha: np.ndarray
-    f_alpha: np.ndarray
-    alpha_legendre: np.ndarray
-    f_legendre: np.ndarray
-    alpha_canonical: np.ndarray
-    f_canonical: np.ndarray
-    r2_tau: np.ndarray
-    r2_alpha: np.ndarray
-    r2_f: np.ndarray
+    q: NDArray[np.float64]
+    box_sizes: NDArray[np.int64]
+    ln_scales: NDArray[np.float64]
+    tau: NDArray[np.float64]
+    Dq: NDArray[np.float64]
+    alpha: NDArray[np.float64]
+    f_alpha: NDArray[np.float64]
+    alpha_legendre: NDArray[np.float64]
+    f_legendre: NDArray[np.float64]
+    alpha_canonical: NDArray[np.float64]
+    f_canonical: NDArray[np.float64]
+    r2_tau: NDArray[np.float64]
+    r2_alpha: NDArray[np.float64]
+    r2_f: NDArray[np.float64]
     phi: float
     backend: str
 

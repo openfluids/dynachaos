@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -533,7 +534,7 @@ def test_cli_analyze_reports_user_error_without_traceback(tmp_path):
 @pytest.mark.parametrize(
     "option", ['"d":3.9', '"d":null', '"normalise":"false"', '"normaliz":true']
 )
-def test_invalid_parameters_never_write_outputs(tmp_path, option):
+def test_invalid_parameters_never_write_outputs(tmp_path: Path, option: str) -> None:
     config = _write_config(
         tmp_path / "config.jsonc",
         f"""
@@ -547,7 +548,7 @@ def test_invalid_parameters_never_write_outputs(tmp_path, option):
 
 
 @pytest.mark.parametrize("suffix", ["npy", "npz"])
-def test_signal_rejects_complex_samples(tmp_path, suffix):
+def test_signal_rejects_complex_samples(tmp_path: Path, suffix: str) -> None:
     x = np.arange(24) + 1j
     path = tmp_path / f"signal.{suffix}"
     (np.save if suffix == "npy" else np.savez)(path, x)
@@ -556,7 +557,9 @@ def test_signal_rejects_complex_samples(tmp_path, suffix):
         run_workflow(cfg)
 
 
-def test_failed_write_keeps_previous_analysis(tmp_path, monkeypatch):
+def test_failed_write_keeps_previous_analysis(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     cfg = _write_config(
         tmp_path / "cfg.json",
         _minimal_config(str(DATA / "workflow_signal.npy"), "permutation_entropy"),
@@ -566,7 +569,7 @@ def test_failed_write_keeps_previous_analysis(tmp_path, monkeypatch):
     cfg.write_text(cfg.read_text().replace('"permutation_entropy"', '"rqa_streaming"'))
     write = Path.write_text
 
-    def fail_metadata(path, *args, **kwargs):
+    def fail_metadata(path: Path, *args: Any, **kwargs: Any) -> int:
         if path.name == "metadata.json":
             raise OSError("disk full")
         return write(path, *args, **kwargs)
@@ -590,14 +593,16 @@ def test_failed_write_keeps_previous_analysis(tmp_path, monkeypatch):
         ("rqa_dense", "eps", 10**500),
     ],
 )
-def test_bad_options_fail_before_reading_input(tmp_path, diagnostic, key, value):
+def test_bad_options_fail_before_reading_input(
+    tmp_path: Path, diagnostic: str, key: str, value: object
+) -> None:
     cfg = json.loads(_minimal_config("missing.npy", diagnostic))
     cfg["diagnostics"][0][key] = value
     with pytest.raises(WorkflowError, match=key):
         run_workflow(_write_config(tmp_path / "cfg.json", json.dumps(cfg)))
 
 
-def test_npz_key_and_damaged_archive_errors(tmp_path):
+def test_npz_key_and_damaged_archive_errors(tmp_path: Path) -> None:
     cfg = json.loads(_minimal_config("bad.npz", "permutation_entropy"))
     (tmp_path / "bad.npz").write_bytes(b"PK\x03\x04garbage")
     with pytest.raises(WorkflowError, match="could not read"):
@@ -607,7 +612,7 @@ def test_npz_key_and_damaged_archive_errors(tmp_path):
         run_workflow(_write_config(tmp_path / "cfg.json", json.dumps(cfg)))
 
 
-def test_failed_install_restores_all_files(tmp_path, monkeypatch):
+def test_failed_install_restores_all_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = _write_config(
         tmp_path / "cfg.json",
         _minimal_config(str(DATA / "workflow_signal.npy"), "permutation_entropy"),
@@ -618,7 +623,7 @@ def test_failed_install_restores_all_files(tmp_path, monkeypatch):
     cfg.write_text(cfg.read_text().replace('"permutation_entropy"', '"rqa_streaming"'))
     replace = Path.replace
 
-    def fail_once(source, target):
+    def fail_once(source: Path, target: Path) -> Path:
         if target == out / "metadata.json" and not source.parent.name.startswith(".previous-"):
             raise OSError("rename failed")
         return replace(source, target)
@@ -630,7 +635,7 @@ def test_failed_install_restores_all_files(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions")
-def test_rerun_keeps_private_outputs_private(tmp_path):
+def test_rerun_keeps_private_outputs_private(tmp_path: Path) -> None:
     cfg = _write_config(
         tmp_path / "cfg.json",
         _minimal_config(str(DATA / "workflow_signal.npy"), "permutation_entropy"),
@@ -643,7 +648,7 @@ def test_rerun_keeps_private_outputs_private(tmp_path):
         assert paths[key].stat().st_mode & 0o777 == 0o600
 
 
-def test_npz_key_rejected_for_plain_array(tmp_path):
+def test_npz_key_rejected_for_plain_array(tmp_path: Path) -> None:
     cfg = json.loads(_minimal_config(str(DATA / "workflow_signal.npy"), "permutation_entropy"))
     cfg["input"]["npz_key"] = "wrong"
     with pytest.raises(WorkflowError, match="input.npz_key"):
@@ -651,7 +656,7 @@ def test_npz_key_rejected_for_plain_array(tmp_path):
     assert not (tmp_path / "out").exists()
 
 
-def test_damaged_compressed_member_is_a_workflow_error(tmp_path):
+def test_damaged_compressed_member_is_a_workflow_error(tmp_path: Path) -> None:
     from zipfile import ZipFile
 
     archive = tmp_path / "compressed.npz"

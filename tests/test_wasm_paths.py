@@ -141,7 +141,7 @@ def test_wheel_inventory_paths_and_record(tmp_path):
     for name in ("LICENSE", "NOTICE"):
         entries[f"pkg.dist-info/licenses/{name}"] = (ROOT / name).read_bytes()
 
-    def write_wheel(binary):
+    def write_wheel(binary: bytes) -> None:
         entries["dynachaos/_rust.so"] = binary
         rows = []
         with ZipFile(source, "w") as wheel:
@@ -161,6 +161,7 @@ def test_wheel_inventory_paths_and_record(tmp_path):
         raw = wheel.read(inventory)
         assert ROOT.as_uri().encode() not in raw
         normalized = json.loads(raw)
+        assert normalized["bom-ref"] == "path+file:./rust/core#dynachaos-core"
         assert normalized["dependencies"][0]["ref"] == normalized["bom-ref"]
         for name, digest, size in csv.reader(wheel.read(record).decode().splitlines()):
             if name != record:

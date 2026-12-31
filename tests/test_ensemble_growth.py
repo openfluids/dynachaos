@@ -312,3 +312,16 @@ def test_malformed_confidence_raises_value_error(confidence: object) -> None:
     # Deliberately malformed inputs test the runtime contract beyond static types.
     with pytest.raises(ValueError, match="confidence must be strictly between 0 and 1"):
         estimate(np.ones((2, 5)), confidence=cast(float, confidence))
+
+
+@pytest.mark.parametrize("value", [2**53 + 1, -(2**53 + 1), np.uint64(2**63 + 1)])
+def test_inexact_integer_in_mixed_sequence(value: int | np.uint64) -> None:
+    with pytest.raises(ValueError, match="exactly representable"):
+        estimate([[1.0, 2, 3, 4, value], [0, 1, 2, 3, 4]])
+
+
+def test_exact_integer_in_mixed_sequence() -> None:
+    from dynachaos.diagnostics._validation import real_float64
+
+    value = 2**53 + 2
+    assert int(real_float64([value, 0.0])[0]) == value

@@ -29,7 +29,7 @@ def _load_script_module():
 PEAK_RSS_AVAILABLE = sys.platform != "win32"
 
 
-def test_config_preserves_comment_markers_inside_strings(tmp_path):
+def test_config_preserves_comment_markers_inside_strings(tmp_path: Path) -> None:
     module = _load_script_module()
     text = r"""
     {

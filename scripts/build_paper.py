@@ -1495,25 +1495,31 @@ def copy_and_subset_fonts(body: str, src_dir: Path, dst_dir: Path) -> int:
         else:
             face_unicodes = None
 
-        if face_unicodes:
-            try:
-                from fontTools.subset import main as subset_main
+        with tempfile.TemporaryDirectory(dir=dst_dir) as work:
+            staged = Path(work) / face.name
+            if face_unicodes:
+                try:
+                    from fontTools.subset import main as subset_main
+                    from fontTools.ttLib import TTFont
 
-                subset_main(
-                    [
-                        str(face),
-                        f"--unicodes={face_unicodes}",
-                        "--flavor=woff2",
-                        "--layout-features=*",
-                        f"--output-file={dst}",
-                    ]
-                )
-                if dst.stat().st_size:
-                    count += 1
-                    continue
-            except Exception:
-                pass
-        shutil.copy2(face, dst)
+                    subset_main(
+                        [
+                            str(face),
+                            f"--unicodes={face_unicodes}",
+                            "--flavor=woff2",
+                            "--layout-features=*",
+                            f"--output-file={staged}",
+                        ]
+                    )
+                    with TTFont(str(staged)) as font:
+                        if not font.getBestCmap():
+                            raise ValueError("empty font subset")
+                except Exception:
+                    # Subsetting is optional. Keep the full font if it fails.
+                    shutil.copy2(face, staged)
+            else:
+                shutil.copy2(face, staged)
+            staged.replace(dst)
         count += 1
     return count
 

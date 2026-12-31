@@ -239,10 +239,6 @@ def plot(data):
     # --- Panel (a): Spatial correlation decay ---
     for ia in range(len(a_corr)):
         sty = series_style(ia)
-        sty.pop("marker", None)
-        sty.pop("markersize", None)
-        sty.pop("markerfacecolor", None)
-        sty.pop("markeredgewidth", None)
         abs_corr = np.abs(all_corr[ia])
         mask = abs_corr > 0
         r_plot = r_vals[mask]
@@ -251,7 +247,7 @@ def plot(data):
         label = labels[ia]
         if np.isfinite(xi):
             label += rf", $\xi \approx {xi:.1f}$"
-        ax1.semilogy(r_plot, c_plot, label=label, **sty)
+        ax1.semilogy(r_plot, c_plot, label=label, color=sty["color"], linewidth=sty["linewidth"])
 
         if np.isfinite(xi) and xi > 0:
             r_fit_max = min(3.0 * xi, float(r_plot.max()) if r_plot.size else xi)

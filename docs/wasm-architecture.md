@@ -69,7 +69,8 @@ uv run --no-sync python scripts/export_figure_data.py
 uv run --no-sync python scripts/build_gallery.py
 uv run --no-sync python scripts/build_paper.py
 uv run --no-sync python scripts/build_wasm.py
-uv run --no-sync python scripts/check_wasm_paths.py site/wasm
+uv run --no-sync python scripts/build_wasm_pkg.py
+uv run --no-sync python scripts/check_wasm_paths.py site/wasm pkg
 uv run --no-sync python scripts/check_wasm_parity.py
 uv run --no-sync python scripts/check_wasm_diagnostics.py
 node --test tests/js/*.js

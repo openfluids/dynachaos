@@ -221,7 +221,13 @@ def _line_lengths(mask, min_length):
     return lengths
 
 
-def _rqa_from_histograms(total_points, recurrent_all, recurrent_upper, diagonal, vertical):
+def _rqa_from_histograms(
+    total_points: int,
+    recurrent_all: int,
+    recurrent_upper: int,
+    diagonal: Counter[int],
+    vertical: Counter[int],
+) -> dict[str, float]:
     """At most N distinct lengths occur in a trajectory of length N."""
     diag_sum = sum(length * count for length, count in diagonal.items())
     vert_sum = sum(length * count for length, count in vertical.items())
