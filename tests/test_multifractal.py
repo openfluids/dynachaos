@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import python_backend
 
 from dynachaos.diagnostics.multifractal import (
     _clean_box_sizes,
@@ -169,19 +170,12 @@ def test_multifractal_rust_python_parity(monkeypatch):
         )
 
 
-def test_multifractal_module_falls_back_to_python_when_rust_disabled_via_env(monkeypatch):
-    import importlib
-
+def test_multifractal_module_falls_back_to_python_when_rust_disabled_via_env():
     import dynachaos.diagnostics.multifractal as mf_mod
 
-    monkeypatch.setenv("DYNACHAOS_NO_RUST", "1")
-    try:
-        reloaded = importlib.reload(mf_mod)
+    with python_backend(mf_mod) as reloaded:
         assert reloaded._RUST_AVAILABLE is False
         assert reloaded._multifractal_moments_rs is None
-    finally:
-        monkeypatch.delenv("DYNACHAOS_NO_RUST", raising=False)
-        importlib.reload(mf_mod)
 
 
 @pytest.mark.parametrize(
@@ -300,6 +294,7 @@ def test_local_multifractality_accepts_tuple_tile_size():
         box_sizes=np.array([2, 4, 8]),
         q_values=np.array([-2.0, 0.0, 1.0, 2.0]),
     )
+    assert isinstance(out["phi"], np.ndarray)
     assert out["phi"].shape == (4, 4)
 
 

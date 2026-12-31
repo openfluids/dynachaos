@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from conftest import logistic_series
+from conftest import logistic_series, python_backend
 
 import dynachaos.diagnostics.correlation as correlation_module
 from dynachaos.diagnostics._validation import (
@@ -503,20 +503,10 @@ def test_correlation_dimension_rejects_nan_trajectory():
         correlation_dimension(x, r_range=(0.01, 1.0))
 
 
-def test_correlation_module_falls_back_to_python_when_rust_disabled_via_env(monkeypatch):
-    # Reload with DYNACHAOS_NO_RUST set exercises the ImportError branch that
-    # disables the Rust extension at import time; reload back afterwards so
-    # other tests in this process keep the Rust-backed module.
-    import importlib
-
-    monkeypatch.setenv("DYNACHAOS_NO_RUST", "1")
-    try:
-        reloaded = importlib.reload(correlation_module)
+def test_correlation_module_falls_back_to_python_when_rust_disabled_via_env():
+    with python_backend(correlation_module) as reloaded:
         assert reloaded._RUST_AVAILABLE is False
         assert reloaded._correlation_counts_rs is None
-    finally:
-        monkeypatch.delenv("DYNACHAOS_NO_RUST", raising=False)
-        importlib.reload(correlation_module)
 
 
 def test_correlation_counts_python_covers_1d_and_euclidean_branches():
@@ -542,16 +532,18 @@ def test_correlation_integral_verbose_prints_timing_for_rust_and_python(monkeypa
     traj = rng.random((40, 2))
     r_values = np.array([0.1, 0.3])
 
-    rust_result = correlation_integral(traj, r_values, verbose=True)
-    rust_out = capsys.readouterr().out
-    assert "Rust" in rust_out
+    import dynachaos
+
+    expected = "Rust" if dynachaos._RUST_BACKEND_AVAILABLE else "Python"
+    result = correlation_integral(traj, r_values, verbose=True)
+    assert expected in capsys.readouterr().out
 
     monkeypatch.setattr(correlation_module, "_RUST_AVAILABLE", False)
     python_result = correlation_integral(traj, r_values, verbose=True)
     python_out = capsys.readouterr().out
     assert "Python" in python_out
 
-    np.testing.assert_allclose(python_result, rust_result)
+    np.testing.assert_allclose(python_result, result)
 
 
 def test_correlation_integral_rejects_noninteger_theiler_window():

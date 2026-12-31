@@ -142,8 +142,9 @@ def load_or_compute_payload(
 
 def source_file_label(filename: str) -> str:
     """Use the same source-relative path in figure caches on every platform."""
-    path = Path(filename).resolve()
-    return path.relative_to(path.parents[3]).as_posix()
+    package = Path(__file__).resolve().parents[1]
+    relative = Path(filename).resolve().relative_to(package)
+    return (Path("src") / package.name / relative).as_posix()
 
 
 def replace_outputs(files: Iterable[Path], destination: Path) -> None:

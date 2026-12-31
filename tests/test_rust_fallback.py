@@ -8,6 +8,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -914,7 +915,7 @@ class TestIntermittencyOracleParity:
     def test_direct_pm_type_i_parity(self):
         from dynachaos.maps.intermittency import _pm_type_i_oracle_python
 
-        kwargs = dict(n=80, x0=0.012, eps=2e-4, a=0.8, modulo=True)
+        kwargs: dict[str, Any] = dict(n=80, x0=0.012, eps=2e-4, a=0.8, modulo=True)
         python_result = _pm_type_i_oracle_python(**kwargs)
 
         _assert_golden("pm_type_i_direct", python_result)
@@ -927,7 +928,7 @@ class TestIntermittencyOracleParity:
     def test_direct_pm_type_ii_parity(self):
         from dynachaos.maps.intermittency import _pm_type_ii_oracle_python
 
-        kwargs = dict(n=80, x0=1e-3, y0=2e-3, eps=1e-3, a=-1.0, theta=0.37)
+        kwargs: dict[str, Any] = dict(n=80, x0=1e-3, y0=2e-3, eps=1e-3, a=-1.0, theta=0.37)
         python_result = _pm_type_ii_oracle_python(**kwargs)
 
         _assert_golden("pm_type_ii_direct", python_result)
@@ -940,7 +941,7 @@ class TestIntermittencyOracleParity:
     def test_direct_pm_type_iii_parity(self):
         from dynachaos.maps.intermittency import _pm_type_iii_oracle_python
 
-        kwargs = dict(n=80, x0=1e-3, eps=1e-3, a=1.0)
+        kwargs: dict[str, Any] = dict(n=80, x0=1e-3, eps=1e-3, a=1.0)
         python_result = _pm_type_iii_oracle_python(**kwargs)
 
         _assert_golden("pm_type_iii_direct", python_result)
@@ -966,7 +967,7 @@ class TestIntermittencyOracleParity:
     def test_direct_on_off_skew_logistic_parity(self):
         from dynachaos.maps.intermittency import _on_off_skew_logistic_oracle_python
 
-        kwargs = dict(n=80, x0=0.217, y0=1e-2, eps=0.499)
+        kwargs: dict[str, Any] = dict(n=80, x0=0.217, y0=1e-2, eps=0.499)
         python_result = _on_off_skew_logistic_oracle_python(**kwargs)
 
         _assert_golden("on_off_skew_logistic_direct", python_result)
@@ -997,7 +998,7 @@ class TestIntermittencyOracleParity:
             _logistic_type_i_oracle_python,
         )
 
-        kwargs = dict(n=80, x0=0.2, r=LOGISTIC_TYPE_I_ONSET - 1e-4)
+        kwargs: dict[str, Any] = dict(n=80, x0=0.2, r=LOGISTIC_TYPE_I_ONSET - 1e-4)
         python_result = _logistic_type_i_oracle_python(**kwargs)
 
         _assert_golden("logistic_type_i_direct", python_result)
@@ -1085,6 +1086,7 @@ class TestDiscreteMap:
 
         hm = HenonMap(a=1.4, b=0.3)
         spectrum = hm.lyapunov(x0=np.array([0.1, 0.1]), n_iter=50_000, n_transient=5_000)
+        assert isinstance(spectrum, np.ndarray)
         assert spectrum.shape == (2,)
         assert spectrum[0] == pytest.approx(0.42, abs=0.05)
 
@@ -1157,11 +1159,21 @@ class TestViz:
 class TestVersion:
     def test_version_matches_package_metadata(self):
         """__version__ must not drift from the version declared in pyproject.toml."""
-        from importlib.metadata import version
+        import tomllib
+        from importlib.metadata import PackageNotFoundError, version
 
         import dynachaos
 
-        assert dynachaos.__version__ == version("dynachaos")
+        manifest = Path(__file__).resolve().parents[1] / "pyproject.toml"
+        expected = tomllib.loads(manifest.read_text())["project"]["version"]
+        assert dynachaos.__version__ == expected
+        try:
+            installed = version("dynachaos")
+        except PackageNotFoundError:
+            # The documented source-only setup deliberately omits installation.
+            assert _NO_RUST_ENV and not _RUST_IMPORTABLE
+        else:
+            assert installed == expected
 
 
 @rust_extension

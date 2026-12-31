@@ -35,12 +35,10 @@ class ArtifactInspection:
 
 def _repo_src_dir() -> Path | None:
     """Return local repo src/ path when running from source checkout."""
-    here = Path(__file__).resolve()
-    for parent in here.parents:
-        candidate = parent / "src" / "dynachaos"
-        if candidate.is_dir():
-            return candidate.parent
-    return None
+    # Only a module under src/dynachaos belongs to a source checkout.
+    # A wheel's virtual environment can be nested inside an unrelated checkout.
+    package = Path(__file__).resolve().parents[1]
+    return package.parent if package.parent.name == "src" else None
 
 
 def _runner_env(output_root: Path, profile: str) -> dict[str, str]:

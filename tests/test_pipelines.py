@@ -561,13 +561,27 @@ def test_run_module_without_wait4_raises_on_nonzero_returncode(monkeypatch, tmp_
         _runner._run_module("dummy.module", tmp_path, "paper")
 
 
-def test_repo_src_dir_returns_none_when_no_checkout_found(monkeypatch):
-    from pathlib import Path as _Path
+@pytest.mark.parametrize("layout", ["src", ".venv/lib/python3.12/site-packages"])
+def test_runner_only_uses_its_own_source_tree(tmp_path, monkeypatch, layout):
+    # An installed wheel may live under a different version of the checkout.
+    src = tmp_path / "src"
+    (src / "dynachaos").mkdir(parents=True)
+    package = tmp_path / layout / "dynachaos"
+    module = package / "pipelines" / "runner.py"
+    module.parent.mkdir(parents=True)
+    module.touch()
+    monkeypatch.setattr(runner, "__file__", str(module))
+    assert runner._repo_src_dir() == (src if layout == "src" else None)
 
-    from dynachaos.pipelines import runner as _runner
 
-    monkeypatch.setattr(_Path, "is_dir", lambda self: False)
-    assert _runner._repo_src_dir() is None
+@pytest.mark.parametrize("layout", ["src", "site-packages"])
+def test_figure_provenance_is_installation_independent(tmp_path, monkeypatch, layout):
+    from dynachaos.io import paths
+
+    package = tmp_path / layout / "dynachaos"
+    monkeypatch.setattr(paths, "__file__", str(package / "io" / "paths.py"))
+    module = package / "cml" / "sti_spine_figure.py"
+    assert paths.source_file_label(str(module)) == "src/dynachaos/cml/sti_spine_figure.py"
 
 
 def test_runner_env_appends_to_existing_pythonpath(monkeypatch, tmp_path):
@@ -638,7 +652,7 @@ def test_run_section_recompute_replaces_outputs_after_validation(tmp_path, monke
             assert stale_png.read_bytes() == b"stale"
             if name.endswith(".npz"):
                 keys = spec.required_npz_keys(name)
-                np.savez_compressed(path, **{key: [0.0] for key in keys})
+                np.savez_compressed(path, allow_pickle=False, **{key: [0.0] for key in keys})
             else:
                 Image.new("RGB", (2, 2)).save(path)
         return None

@@ -6,11 +6,9 @@ Correctness tests use known-dimension systems:
 - Delayed logistic: Cao E1 should saturate near d=2-3
 """
 
-import importlib
-
 import numpy as np
 import pytest
-from conftest import logistic_series
+from conftest import logistic_series, python_backend
 
 from dynachaos.diagnostics.embedding import (
     _embed,
@@ -204,12 +202,10 @@ class TestFNN:
 
 
 class TestOptimalDimension:
-    def test_cao_selector_env_forced_python_backend(self, monkeypatch):
+    def test_cao_selector_env_forced_python_backend(self):
         import dynachaos.diagnostics.embedding as emb_mod
 
-        monkeypatch.setenv("DYNACHAOS_NO_RUST", "1")
-        emb_mod = importlib.reload(emb_mod)
-        try:
+        with python_backend(emb_mod):
             e1 = np.array(
                 [0.0024, 0.0559, 0.2308, 1.0013, 0.9835, 0.9979, 1.0000, 1.0000],
                 dtype=np.float64,
@@ -219,9 +215,6 @@ class TestOptimalDimension:
             )
             assert emb_mod._RUST_AVAILABLE is False
             assert d == 4
-        finally:
-            monkeypatch.delenv("DYNACHAOS_NO_RUST", raising=False)
-            importlib.reload(emb_mod)
 
     def test_cao_selector_python_fallback_path(self):
         from dynachaos.diagnostics import embedding as emb_mod
