@@ -13,10 +13,15 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from matplotlib.typing import RcKeyType
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.rcsetup import cycler
 
 from dynachaos.config import (
     DEFAULT_FIGURE_THEME,
@@ -468,7 +473,7 @@ def color_for(index: int, theme: str | None = None) -> str:
     return spec.color_cycle[index % len(spec.color_cycle)]
 
 
-def series_style(index: int, theme: str | None = None) -> dict[str, object]:
+def series_style(index: int, theme: str | None = None) -> dict[str, Any]:
     """Return canonical series kwargs (color + marker + line weight)."""
     spec = _resolve_theme(theme)
     return {
@@ -494,7 +499,7 @@ def setup(theme: str | None = None) -> None:
 
     plt.style.use("default")
 
-    params = {
+    params: dict[RcKeyType, Any] = {
         # Canvas and export
         "figure.figsize": (7, 5),
         "figure.dpi": 150,
@@ -520,7 +525,7 @@ def setup(theme: str | None = None) -> None:
         "axes.spines.right": False,
         "axes.grid": False,
         "axes.axisbelow": True,
-        "axes.prop_cycle": mpl.cycler(color=spec.color_cycle),
+        "axes.prop_cycle": cycler(color=spec.color_cycle),
         # Grid lines (modular rhythm)
         "grid.color": spec.colors["grid"],
         "grid.linewidth": 0.45,

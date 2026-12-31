@@ -18,6 +18,7 @@ Grassberger, P. & Procaccia, I. (1983), Phys. Rev. Lett. 50, 346.
 from __future__ import annotations
 
 import os
+from typing import TypedDict
 
 import numpy as np
 
@@ -163,12 +164,31 @@ def _multifractal_moments_python(
     return log_z, alpha_num, f_num, ln_scales
 
 
+class _Spectrum(TypedDict):
+    q: np.ndarray
+    box_sizes: np.ndarray
+    ln_scales: np.ndarray
+    tau: np.ndarray
+    Dq: np.ndarray
+    alpha: np.ndarray
+    f_alpha: np.ndarray
+    alpha_legendre: np.ndarray
+    f_legendre: np.ndarray
+    alpha_canonical: np.ndarray
+    f_canonical: np.ndarray
+    r2_tau: np.ndarray
+    r2_alpha: np.ndarray
+    r2_f: np.ndarray
+    phi: float
+    backend: str
+
+
 def multifractal_spectrum(
     field: np.ndarray,
     *,
     box_sizes: np.ndarray | None = None,
     q_values: np.ndarray | None = None,
-) -> dict[str, np.ndarray | float | str]:
+) -> _Spectrum:
     """Compute multifractal spectra from a 1D/2D nonnegative field.
 
     Parameters
@@ -193,7 +213,7 @@ def multifractal_spectrum(
     else:
         b = _clean_box_sizes(box_sizes)
 
-    if _RUST_AVAILABLE:
+    if _RUST_AVAILABLE and _multifractal_moments_rs is not None:
         log_z, alpha_num, f_num, ln_scales = _multifractal_moments_rs(arr, b, q)
         log_z = np.asarray(log_z, dtype=np.float64)
         alpha_num = np.asarray(alpha_num, dtype=np.float64)

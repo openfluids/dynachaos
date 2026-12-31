@@ -162,7 +162,7 @@ def correlation_integral(
     if n_valid == 0:
         return np.zeros(len(r_values))
 
-    if _RUST_AVAILABLE:
+    if _RUST_AVAILABLE and _correlation_counts_rs is not None:
         t0 = time.perf_counter()
         counts = np.asarray(
             _correlation_counts_rs(

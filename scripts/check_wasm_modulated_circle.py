@@ -77,7 +77,7 @@ process.stdout.write(JSON.stringify(spec.map(s => Array.from(
 """
 
 
-def wasm_tiles(spec: list[dict[str, float]]) -> list[list[float]]:
+def wasm_tiles(spec: list[dict[str, float | list[float]]]) -> list[list[float]]:
     """Return the wasm tile for each spec entry, as flat lists."""
     result = subprocess.run(
         ["node", "--input-type=module", "-e", NODE_DRIVER, str(SITE_WASM)],

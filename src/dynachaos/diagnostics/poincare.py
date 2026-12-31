@@ -14,7 +14,23 @@ can map these results into their own storage/plot schemas.
 
 from __future__ import annotations
 
+from typing import TypedDict
+
 import numpy as np
+
+
+class _Section(TypedDict):
+    crossing_times: np.ndarray
+    crossing_values: np.ndarray
+    planes: dict[str, np.ndarray]
+    metrics: dict[str, float | str | int]
+    delay: int
+    dimension: int
+    interpolation_used: bool
+    mean_signal: float
+    sampling_frequency: float
+    section_plane_type: str
+    section_points: np.ndarray
 
 
 def _coerce_signal(signal: np.ndarray) -> np.ndarray:
@@ -126,7 +142,7 @@ def _quality_metrics(
     }
 
 
-def _empty_result(arr, fs, dimension, interpolation_used, mean_signal, delay_samples):
+def _empty_result(arr, fs, dimension, interpolation_used, mean_signal, delay_samples) -> _Section:
     """Canonical empty Poincare section result."""
     empty = np.empty(0, dtype=np.float64)
     return {
@@ -153,7 +169,7 @@ def poincare_section(
     direction: str = "up",
     interpolation: bool = True,
     dimension: int = 3,
-) -> dict[str, object]:
+) -> _Section:
     """Compute a Poincare section summary for a scalar time series.
 
     Parameters

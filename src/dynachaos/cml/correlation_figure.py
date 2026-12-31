@@ -263,7 +263,7 @@ def plot(data):
                 linestyle=":",
                 linewidth=1.1,
                 alpha=0.8,
-                zorder=sty.get("zorder", 2) + 0.5,
+                zorder=2.5,
             )
 
     ax1.set_xlabel(r"Separation $r$")
@@ -292,7 +292,7 @@ def plot(data):
     ax2.set_ylim(0.0, 1.25 * float(np.max(h_density)))
     apply_axes_polish(ax2, kind="double", title_loc="left", grid=False)
 
-    fig.tight_layout(rect=[0.0, 0.0, 1.0, 0.90])
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.90))
     fig.savefig(CORR_PNG, dpi=600, bbox_inches="tight")
     plt.close(fig)
     print(f"Saved {CORR_PNG}")

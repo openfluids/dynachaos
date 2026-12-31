@@ -363,7 +363,7 @@ def _trajectory_rqa_scan(
     if theiler == 0:
         recurrent_all = N + 2 * recurrent_upper
     stats = _rqa_from_histograms(N * N, recurrent_all, recurrent_upper, diagonal, vertical)
-    details = {
+    details: dict[str, object] = {
         "eps": float(eps),
         "theiler": int(theiler),
         "n_diagonal": diagonal.total(),

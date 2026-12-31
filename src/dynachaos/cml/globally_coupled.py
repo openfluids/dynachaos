@@ -84,7 +84,7 @@ def compute():
     results["a"] = np.array([a])
     results["eps"] = np.array([eps])
 
-    np.savez_compressed(GCM_NPZ, **results)
+    np.savez_compressed(GCM_NPZ, allow_pickle=False, **results)
     print(f"Saved {GCM_NPZ}")
 
 
@@ -168,7 +168,7 @@ def compute_msd_sweep(
     }
     if output_path is not None:
         FIG_DIR.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(output_path, **payload)
+        np.savez_compressed(output_path, allow_pickle=False, **payload)
         print(f"Saved {output_path}")
     return payload
 
@@ -321,7 +321,7 @@ def plot_distribution(data):
     apply_axes_polish(ax, kind="single", title_loc="left", grid=False)
     finalize_legend(ax, kind="single", loc="upper left")
 
-    inset = ax.inset_axes([0.16, 0.12, 0.30, 0.24])
+    inset = ax.inset_axes((0.16, 0.12, 0.30, 0.24))
     inset.set_facecolor("white")
     inset.patch.set_alpha(1.0)
     inset.set_zorder(5)

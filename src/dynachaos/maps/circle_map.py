@@ -262,7 +262,7 @@ def compute_k_inf(
         "tol": np.array([tol], dtype=np.float64),
         "theta0": np.array([theta0], dtype=np.float64),
     }
-    np.savez_compressed(K_INF_NPZ, **payload)
+    np.savez_compressed(K_INF_NPZ, allow_pickle=False, **payload)
     print(f"Saved {K_INF_NPZ}")
     return payload
 

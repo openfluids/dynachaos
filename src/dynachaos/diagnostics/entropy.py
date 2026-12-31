@@ -159,7 +159,7 @@ def sample_entropy(x, m=2, r=None, verbose=False):
     n_pairs = n_m * (n_m - 1)  # both trajectories same length; total upper-triangle pairs
     t0 = time.perf_counter()
 
-    if _RUST_AVAILABLE:
+    if _RUST_AVAILABLE and _correlation_counts_rs is not None:
         b_count = int(
             np.asarray(_correlation_counts_rs(traj_m, r_values, 0, True), dtype=np.int64)[0]
         )
@@ -222,7 +222,7 @@ def approximate_entropy(x, m=2, r=None, verbose=False):
     def _phi(order):
         traj = embed_time_delay(x, order, 1)
         n_templates = len(traj)
-        if _RUST_AVAILABLE:
+        if _RUST_AVAILABLE and _apen_counts_rs is not None:
             counts = np.asarray(_apen_counts_rs(traj, r), dtype=np.float64)
         else:
             counts = _apen_counts_python(traj, r).astype(np.float64)
@@ -294,7 +294,7 @@ def fuzzy_entropy(x, m=2, r=None, n=2, verbose=False):
     n_pairs_total = n_m * (n_m - 1)  # both same length; total upper-triangle pairs
     t0 = time.perf_counter()
 
-    if _RUST_AVAILABLE:
+    if _RUST_AVAILABLE and _fuzzy_entropy_sum_rs is not None:
         sum_m = float(_fuzzy_entropy_sum_rs(traj_m, r, int(n), 0))
         sum_m1 = float(_fuzzy_entropy_sum_rs(traj_m1, r, int(n), 0))
         backend = "Rust"

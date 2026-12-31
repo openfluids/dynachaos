@@ -24,6 +24,7 @@ choice of observable can change apparent exponents and cutoffs. Treat the
 returned objects as diagnostic evidence, not as a theorem or classifier.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -206,7 +207,7 @@ class TangentChannel:
 class ReturnMapReconstruction:
     """Poincare section plus extrema return-map reconstruction."""
 
-    poincare: dict[str, object]
+    poincare: Mapping[str, object]
     extrema: ExtremaReturnMap
     tangent_channel: TangentChannel
 

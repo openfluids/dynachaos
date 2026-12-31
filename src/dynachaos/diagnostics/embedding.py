@@ -181,8 +181,8 @@ def optimal_delay(x, tau_max=100, n_bins=64):
 
 
 def _cao_python(x, tau, d_max, theiler_window):
-    """Cao's E(d) and E*(d) via scipy cKDTree, pure Python."""
-    from scipy.spatial import cKDTree
+    """Cao's E(d) and E*(d) via scipy KDTree, pure Python."""
+    from scipy.spatial import KDTree
 
     x = np.asarray(x, dtype=np.float64)
     E = np.empty(d_max)
@@ -201,7 +201,7 @@ def _cao_python(x, tau, d_max, theiler_window):
         y2 = _embed(x, d + 1, tau)  # shape (M, d+1)
 
         # Find nearest neighbor in d-dimensional embedding (Chebyshev)
-        tree = cKDTree(y1)
+        tree = KDTree(y1, leafsize=16)  # Match cKDTree's leaf size.
         # Query k=2 because the first is the point itself
         dists, indices = tree.query(y1, k=2, p=np.inf)
         nn_idx = indices[:, 1]
@@ -284,8 +284,8 @@ def cao_method(x, tau, d_max=15, theiler_window=0):
 
 
 def _fnn_python(x, tau, d_max, R_tol, A_tol, theiler_window):
-    """False nearest neighbors, pure Python with scipy cKDTree."""
-    from scipy.spatial import cKDTree
+    """False nearest neighbors, pure Python with scipy KDTree."""
+    from scipy.spatial import KDTree
 
     x = np.asarray(x, dtype=np.float64)
     sigma = np.std(x)
@@ -306,7 +306,7 @@ def _fnn_python(x, tau, d_max, R_tol, A_tol, theiler_window):
         y2 = _embed(x, d + 1, tau)
 
         # Find NN using Euclidean norm (standard for FNN)
-        tree = cKDTree(y1)
+        tree = KDTree(y1, leafsize=16)  # Match cKDTree's leaf size.
         dists, indices = tree.query(y1, k=2, p=2)
         nn_idx = indices[:, 1]
         nn_dist = dists[:, 1]

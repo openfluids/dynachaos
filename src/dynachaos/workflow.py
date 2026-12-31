@@ -95,7 +95,7 @@ _DIAGNOSTICS = {
 }
 
 
-def _validate_diagnostics(items: Any) -> None:
+def _validate_diagnostics(items: Any) -> list[dict[str, Any]]:
     if not isinstance(items, list) or not items:
         raise WorkflowError("diagnostics must be a non-empty list")
     seen = set()
@@ -135,6 +135,7 @@ def _validate_diagnostics(items: Any) -> None:
             or not 0 < bounds[0] < bounds[1]
         ):
             raise WorkflowError(f"{path}.r_range must be a positive ascending pair")
+    return items
 
 
 def _load_signal_from_file(path: Path, *, npz_key: str | None) -> np.ndarray:
@@ -390,8 +391,7 @@ def run_workflow(config_path: str | Path) -> dict[str, Path]:
         "scale_limits",
         {"dense_rqa_max_bytes", "allow_dense_rqa_beyond_envelope"},
     )
-    diagnostics_cfg = cfg.get("diagnostics")
-    _validate_diagnostics(diagnostics_cfg)
+    diagnostics_cfg = _validate_diagnostics(cfg.get("diagnostics"))
 
     out_cfg = _require_mapping(cfg.get("output", {}), "output")
     _check_fields(out_cfg, "output", {"dir"})

@@ -88,6 +88,8 @@ def test_scored_agreement_counts_and_threshold():
     out = scored_agreement(k01, labels, threshold=0.5)
     assert (out["n_scored"], out["n_marginal"]) == (5, 1)
     assert out["agreement"] == pytest.approx(3 / 5)
+    assert isinstance(out["disagree"], np.ndarray)
+    assert isinstance(out["misranked_regular"], np.ndarray)
     assert list(out["disagree"]) == [2, 4]
     assert list(out["misranked_regular"]) == [2]  # 0.9 > median chaotic 0.675
     assert out["auc"] == pytest.approx((1 + 1 + 0 + 1 + 1 + 1) / 6)

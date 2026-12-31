@@ -119,7 +119,7 @@ def compute(
 
     if output_path is not None:
         FIG_DIR.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(output_path, **payload)
+        np.savez_compressed(output_path, allow_pickle=False, **payload)
         print(f"Saved {output_path}")
     return payload
 

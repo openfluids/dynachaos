@@ -887,7 +887,7 @@ LIVE_FIGURES = {
 
 
 def figure_block(
-    fig_id: str, section: str, name: str, caption: str, dims: dict[str, tuple[int, int]]
+    fig_id: str, section: str, name: str, caption: str, dims: dict[tuple[str, str], tuple[int, int]]
 ) -> str:
     """Render one figure.
 
@@ -964,8 +964,8 @@ def get_image_size(path: Path) -> tuple[int, int] | None:
     return None
 
 
-def thumb_dims() -> dict[str, tuple[int, int]]:
-    out: dict[str, tuple[int, int]] = {}
+def thumb_dims() -> dict[tuple[str, str], tuple[int, int]]:
+    out: dict[tuple[str, str], tuple[int, int]] = {}
     for base in (SITE / "thumbs", SITE / "full"):
         if not base.exists():
             continue
@@ -980,7 +980,7 @@ def thumb_dims() -> dict[str, tuple[int, int]]:
 def paper_image_numbers(body: str) -> dict[tuple[str, str], int]:
     """The program diagram is Figure 1 even though it appears last on the page."""
     images = (IMG_RE.search(block) for block in FIG_RE.findall(body))
-    return {image.groups(): n for n, image in enumerate(filter(None, images), start=2)}
+    return {(image[1], image[2]): n for n, image in enumerate(filter(None, images), start=2)}
 
 
 def transform(
@@ -989,16 +989,13 @@ def transform(
     """Rewrite pandoc output into the page's own figure, table and heading shapes."""
     image_numbers = paper_image_numbers(body)
     dims = thumb_dims()
-    stats: dict[str, object] = {
-        "interactive": 0,
-        "static": 0,
-        "arc": 0,
-        "dropped": [],
-        "snippets_present": 0,
-        "snippets_missing": [],
-    }
+    interactive = static = snippets_present = 0
+    dropped: list[str] = []
+    snippets_missing: list[str] = []
+    arc_caption = ""
 
     def do_figure(match: re.Match[str]) -> str:
+        nonlocal interactive, static, snippets_present, arc_caption
         block = match.group(0)
         fid = re.search(r'<figure id="([^"]+)"', block)
         fig_id = fid.group(1) if fid else ""
@@ -1009,21 +1006,20 @@ def transform(
             # pandoc cannot convert the tabularx overview; it emits raw cell
             # separators as prose. Render it as a purpose-built timeline instead.
             if fig_id == "fig:program_map":
-                stats["arc"] += 1
-                stats["arc_caption"] = caption
+                arc_caption = caption
                 return PROGRAM_ARC_SLOT
-            stats["dropped"].append(fig_id or "(unlabelled)")
+            dropped.append(fig_id or "(unlabelled)")
             return ""
         section, name = img.group(1), img.group(2)
         if (SITE / "data" / section / f"{name}.json").exists():
-            stats["interactive"] += 1
+            interactive += 1
         else:
-            stats["static"] += 1
+            static += 1
         figure = get_figure(section, f"{name}.png")
         if figure is not None and figure.snippet:
-            stats["snippets_present"] += 1
+            snippets_present += 1
         else:
-            stats["snippets_missing"].append(f"{section}/{name}")
+            snippets_missing.append(f"{section}/{name}")
         number = image_numbers[section, name]
         block = figure_block(fig_id, section, name, caption, dims)
         return block.replace(
@@ -1034,7 +1030,6 @@ def transform(
     body = TABLE_RE.sub(lambda m: f'<div class="table-wrap">{m.group(0)}</div>', body)
 
     if PROGRAM_ARC_SLOT in body:
-        arc_caption = stats.get("arc_caption")
         if not arc_caption:
             raise SystemExit(
                 "could not find the fig:program_map caption in the manuscript body "
@@ -1132,15 +1127,15 @@ def transform(
     body = re.sub(r"\s*</semantics>", "", body)
     body, folded = fold_back_matter(body)
     print(
-        f"  figures: {stats['interactive']} interactive, {stats['static']} static "
+        f"  figures: {interactive} interactive, {static} static "
         f"(numbered 1-{len(image_numbers) + 1})"
     )
-    if stats["dropped"]:
-        print(f"  DROPPED (pandoc could not convert): {', '.join(stats['dropped'])}")
-    n_total_figs = stats["snippets_present"] + len(stats["snippets_missing"])
-    print(f"  figure snippets: {stats['snippets_present']} of {n_total_figs}")
-    if stats["snippets_missing"]:
-        print(f"  WARNING: figures without a code snippet: {', '.join(stats['snippets_missing'])}")
+    if dropped:
+        print(f"  DROPPED (pandoc could not convert): {', '.join(dropped)}")
+    n_total_figs = snippets_present + len(snippets_missing)
+    print(f"  figure snippets: {snippets_present} of {n_total_figs}")
+    if snippets_missing:
+        print(f"  WARNING: figures without a code snippet: {', '.join(snippets_missing)}")
     print(f"  sections numbered: {sum(1 for *_, n in nav if n)} of {len(nav)}")
     print(
         f"  equations numbered: {n_eq}; tagged: {n_tagged}; "
@@ -1570,8 +1565,7 @@ def main() -> None:
         tex = args.manuscript.read_text(encoding="utf-8")
         raw, eq_tags = run_pandoc(args.manuscript)
         BODY.write_text(raw, encoding="utf-8")
-        meta = extract_meta(tex)
-        meta["eq_tags"] = eq_tags
+        meta = {**extract_meta(tex), "eq_tags": eq_tags}
         missing = [k for k, v in meta.items() if not v]
         if missing:
             print(f"  WARNING: could not parse from the manuscript: {', '.join(missing)}")

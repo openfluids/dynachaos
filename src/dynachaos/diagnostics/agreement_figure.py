@@ -171,7 +171,7 @@ def compute_agreement():
         out[f"{system}_label"] = label_sweep(spectra, spectra_se)
         for j, (key, *_rest) in enumerate(DIAGNOSTICS):
             out[f"{system}_{key}"] = values[:, j]
-    np.savez_compressed(AGREE_NPZ, **out)
+    np.savez_compressed(AGREE_NPZ, allow_pickle=False, **out)
     print(f"Saved {AGREE_NPZ}")
 
 

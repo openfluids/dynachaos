@@ -88,7 +88,7 @@ def compute_attractors():
 
     results["D_values"] = np.array(D_values)
     results["A"] = np.array([A])
-    np.savez_compressed(FRAC_NPZ, **results)
+    np.savez_compressed(FRAC_NPZ, allow_pickle=False, **results)
     print(f"Saved {FRAC_NPZ}")
 
 
@@ -152,7 +152,7 @@ def compute_dimensions(
         "window_max": np.array([window[1]]),
         "A": np.array([A]),
     }
-    np.savez_compressed(DIM_NPZ, **payload)
+    np.savez_compressed(DIM_NPZ, allow_pickle=False, **payload)
     print(f"Saved {DIM_NPZ}")
     return payload
 

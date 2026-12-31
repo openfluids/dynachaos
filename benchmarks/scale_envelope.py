@@ -229,7 +229,7 @@ def _bench_gp(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     lengths = cfg["gp"][f"{mode}_lengths"]
     py_cap = int(cfg["gp"][f"python_{mode}_cap"])
     rust_available = _correlation_rust_available()
-    rows = []
+    rows: list[dict[str, Any]] = []
     for signal_name in ["logistic", "cml_flat"]:
         for n in lengths:
             by_backend: dict[str, dict[str, Any]] = {}
@@ -296,7 +296,7 @@ def _bench_gp(cfg: dict[str, Any]) -> list[dict[str, Any]]:
 def _bench_rqa(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     mode = cfg["mode"]
     stop = int(cfg["rqa"]["stop_predicted_bytes"])
-    rows = []
+    rows: list[dict[str, Any]] = []
     for signal_name in ["logistic", "cml_flat"]:
         for n in cfg["rqa"][f"{mode}_lengths"]:
             predicted = int(8 * int(n) * int(n))

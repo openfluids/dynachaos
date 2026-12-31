@@ -176,7 +176,7 @@ def compute_alignment(orbits=None, n_transient=None, n_iter=None, seeds=SEEDS):
     out["rate_fit_early"] = np.array(fit_prev)  # (orbit, seed, k): n_iter/100 to n_iter/10
     out["rate_pred"] = np.array(pred)  # (orbit, k)
     out["rate_pred_se"] = np.array(pred_se)
-    np.savez_compressed(ALIGN_NPZ, **out)
+    np.savez_compressed(ALIGN_NPZ, allow_pickle=False, **out)
     print(f"Saved {ALIGN_NPZ}")
 
 

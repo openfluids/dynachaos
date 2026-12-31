@@ -274,7 +274,7 @@ def compute(Ns=DEFAULT_NS, samples=DEFAULT_SAMPLES, output_path=OUTPUT_NPZ):
 
     if output_path is not None:
         FIG_DIR.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(output_path, **out)
+        np.savez_compressed(output_path, allow_pickle=False, **out)
         print(f"Saved {output_path}", flush=True)
     return out
 
@@ -298,6 +298,7 @@ def add_system_size(N, path=OUTPUT_NPZ):
     extra = _extra_size_path(path, N)
     np.savez_compressed(
         extra,
+        allow_pickle=False,
         **{f"chaos_tau_N{N}": taus, f"chaos_lam_m_N{N}": np.array([lam])},
         n_samples=np.array([n_samples]),
     )

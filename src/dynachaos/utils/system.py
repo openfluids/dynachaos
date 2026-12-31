@@ -46,6 +46,8 @@ def _get_rss_mb_windows() -> float:
     counters.cb = ctypes.sizeof(counters)
     # Declare the handle as pointer-sized. The ctypes default is a 32-bit int,
     # which can corrupt the pseudo-handle on 64-bit Windows.
+    if not hasattr(ctypes, "windll"):
+        raise RuntimeError("Windows process counters are unavailable")
     get_current_process = ctypes.windll.kernel32.GetCurrentProcess
     get_current_process.restype = ctypes.c_void_p
     get_memory_info = ctypes.windll.psapi.GetProcessMemoryInfo

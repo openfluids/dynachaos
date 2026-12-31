@@ -558,6 +558,7 @@ def test_intermittency_module_docstring_carries_signature_caveats():
     import dynachaos.diagnostics.intermittency as intermittency_module
 
     doc = intermittency_module.__doc__
+    assert doc is not None
 
     np.testing.assert_equal("Signature guide" in doc, True)
     np.testing.assert_equal("Caveats" in doc, True)
