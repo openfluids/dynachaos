@@ -1,3 +1,6 @@
+[tools]
+bun = "latest"
+
 [tasks.check]
 description = "Check the library, installed wheel and interactive paper"
 run = '''
@@ -5,9 +8,14 @@ set -eu
 unset DYNACHAOS_NO_RUST PYTHONPATH
 uv sync --locked --all-extras
 export PATH="$PWD/.venv/bin:$PATH"
-ruff format --check src tests scripts benchmarks examples
-ruff check src tests scripts benchmarks examples
+uv run --no-sync ruff format --check src tests scripts benchmarks examples
+uv run --no-sync ruff check src tests scripts benchmarks examples
 uvx ty@1.5.0 check --python "$(command -v python)" --error-on-warning --extra-search-path scripts src tests scripts benchmarks examples
+
+bun install --frozen-lockfile --ignore-scripts
+bun fmt --no-script --check --print-width=110 package.json rust/wasm/*.mjs rust/wasm/*.cjs scripts/*.ts site-src/live/*.js tests/e2e/*.mjs tests/js/*.js
+bun lint --no-script --type-aware --max-warnings=0 rust/wasm/*.mjs rust/wasm/*.cjs scripts/*.ts site-src/live/*.js tests/e2e/*.mjs tests/js/*.js
+bun check --no-script scripts/*.ts
 
 cargo fmt --all -- --check
 cargo clippy --workspace --locked --all-targets -- -D warnings

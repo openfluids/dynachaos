@@ -14,7 +14,9 @@ import { resolve } from "node:path";
 
 const pwDir = process.env.PLAYWRIGHT_DIR;
 if (!pwDir) {
-  console.error("Error: PLAYWRIGHT_DIR environment variable is unset. It must point to a directory with node_modules/playwright inside.");
+  console.error(
+    "Error: PLAYWRIGHT_DIR environment variable is unset. It must point to a directory with node_modules/playwright inside.",
+  );
   process.exit(1);
 }
 
@@ -73,16 +75,19 @@ const freePort = () =>
 async function stopChild(child) {
   if (!child || child.pid == null) return;
   if (child.exitCode != null || child.signalCode != null) return;
-  const pid = child.pid;
   const exited = new Promise((resolve) => child.once("exit", resolve));
   try {
     child.kill("SIGTERM");
-  } catch {}
+  } catch {
+    /* The process may have already exited. */
+  }
   const outcome = await Promise.race([exited.then(() => "exited"), sleep(2_000).then(() => "timeout")]);
   if (outcome === "timeout") {
     try {
       child.kill("SIGKILL");
-    } catch {}
+    } catch {
+      /* The process may have already exited. */
+    }
     await Promise.race([exited, sleep(1_000)]);
   }
 }
@@ -206,14 +211,12 @@ try {
                 if (!ctx) continue;
                 const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
                 const data = imgData.data;
-                const cR = data[0], cG = data[1], cB = data[2], cA = data[3];
+                const cR = data[0],
+                  cG = data[1],
+                  cB = data[2],
+                  cA = data[3];
                 for (let i = 4; i < data.length; i += 4) {
-                  if (
-                    data[i] !== cR ||
-                    data[i + 1] !== cG ||
-                    data[i + 2] !== cB ||
-                    data[i + 3] !== cA
-                  ) {
+                  if (data[i] !== cR || data[i + 1] !== cG || data[i + 2] !== cB || data[i + 3] !== cA) {
                     return { ready: true };
                   }
                 }
@@ -262,7 +265,9 @@ try {
   if (browser) {
     try {
       await browser.close();
-    } catch {}
+    } catch {
+      /* The browser may have already closed. */
+    }
   }
   await stopChild(server);
 }

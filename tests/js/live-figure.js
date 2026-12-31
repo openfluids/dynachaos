@@ -53,12 +53,7 @@ import {
   median,
   shortUserAgent,
 } from "../../site-src/live/live-figure.js";
-import {
-  HEADER,
-  liveTileColorKey,
-  sampleAt,
-  tileWorld,
-} from "../../site-src/live/raster.js";
+import { HEADER, liveTileColorKey, sampleAt, tileWorld } from "../../site-src/live/raster.js";
 import { visibleTiles } from "../../site-src/live/scheduler.js";
 import { createPool, createKernelClient } from "../../site-src/live/pool.js";
 
@@ -206,7 +201,11 @@ test("the figure's onPaint stamps each stored record with a paint sequence", () 
   const pool = { getState: () => ({ generation: 1, viewport: VIEWPORT }) };
   const raster = { tileWorld };
   let redraws = 0;
-  const plot = { redraw: () => { redraws += 1; } };
+  const plot = {
+    redraw: () => {
+      redraws += 1;
+    },
+  };
   const onPaint = createPaintHandler({
     store,
     raster,
@@ -247,7 +246,11 @@ test("onPaint ignores a stale generation and a tile outside the viewport", () =>
     store,
     raster,
     getPool: () => pool,
-    getPlot: () => ({ redraw: () => { redraws += 1; } }),
+    getPlot: () => ({
+      redraw: () => {
+        redraws += 1;
+      },
+    }),
   });
   onPaint({ id: "0:0:0", generation: 1, header: [2, 2, 200, 2000], data: [] });
   onPaint({ id: "not-a-tile", generation: 2, header: [2, 2, 200, 2000], data: [] });
@@ -270,7 +273,11 @@ test("onView pushes the domain into the pool and resets the store on a new gener
   const onView = createViewHandler({
     store,
     getPool: () => pool,
-    getPlot: () => ({ redraw: () => { redraws += 1; } }),
+    getPlot: () => ({
+      redraw: () => {
+        redraws += 1;
+      },
+    }),
   });
   onView({ x0: 0, x1: 0.5, y0: 0, y1: 0.15 });
   assert.deepEqual(seen, [{ omegaMin: 0, omegaMax: 0.5, kMin: 0, kMax: 0.15 }]);
@@ -286,7 +293,11 @@ test("onView keeps the store when the generation did not change, and tolerates n
   store.painted = 1;
   store.tiles.push(makeTile());
   let redraws = 0;
-  const plot = { redraw: () => { redraws += 1; } };
+  const plot = {
+    redraw: () => {
+      redraws += 1;
+    },
+  };
   const pool = {
     setViewport: () => {},
     getState: () => ({ generation: 2 }),
@@ -321,7 +332,11 @@ test("a tile that spent its retry is retried again after onView pans", () => {
   const onView = createViewHandler({
     store,
     getPool: () => pool,
-    getPlot: () => ({ redraw: () => { redraws += 1; } }),
+    getPlot: () => ({
+      redraw: () => {
+        redraws += 1;
+      },
+    }),
   });
   pool = createPool({
     Worker: FakeWorker,
@@ -852,7 +867,7 @@ test("every delayed-logistic slider value keeps a finite orbit", async () => {
   // the same one the site serves, site/wasm/dynachaos_wasm.js, loaded the
   // way live-figure.js's loader does under node.
   const [spec] = LIVE_ATTRACTORS.paramSpecs;
-  let kernel = null;
+  let kernel;
   try {
     const glue = await import("../../site/wasm/dynachaos_wasm.js");
     const { readFile } = await import("node:fs/promises");
@@ -896,13 +911,22 @@ test("LIVE_TORUS is frozen, registered, and holds the paper's parameters", () =>
   const m4 = LIVE_TORUS.maps[4];
   assert.equal(m1.a, 0.4);
   assert.deepEqual([...m1.x0], [0.5, 0.5, 0.5]);
-  assert.deepEqual({ dMin: m1.dMin, dMax: m1.dMax, dDefault: m1.dDefault }, { dMin: 1.9, dMax: 2.25, dDefault: 2.16 });
+  assert.deepEqual(
+    { dMin: m1.dMin, dMax: m1.dMax, dDefault: m1.dDefault },
+    { dMin: 1.9, dMax: 2.25, dDefault: 2.16 },
+  );
   assert.equal(m4.a, 0.3);
   assert.deepEqual([...m4.x0], [0.5, 0.45, 0.52, 0.48]);
-  assert.deepEqual({ dMin: m4.dMin, dMax: m4.dMax, dDefault: m4.dDefault }, { dMin: 1.48, dMax: 1.53, dDefault: 1.5206 });
+  assert.deepEqual(
+    { dMin: m4.dMin, dMax: m4.dMax, dDefault: m4.dDefault },
+    { dMin: 1.48, dMax: 1.53, dDefault: 1.5206 },
+  );
   const [map, d, n] = LIVE_TORUS.paramSpecs;
   assert.equal(map.name, "map");
-  assert.deepEqual(map.options.map((o) => o.value), [1, 4]);
+  assert.deepEqual(
+    map.options.map((o) => o.value),
+    [1, 4],
+  );
   assert.equal(d.name, "D");
   assert.equal(n.name, "n");
   assert.equal(n.max, 4096);
@@ -972,7 +996,9 @@ test("switching the torus map resets D to the new map's window and repaints", as
     echo: () => {},
     call: (req) => {
       calls.push(req);
-      return Promise.resolve(new Float64Array([req.mapKind, req.mapKind === 1 ? 3 : 4, 20000, 1, 0.1, 0.2, 0.3, 0.4]));
+      return Promise.resolve(
+        new Float64Array([req.mapKind, req.mapKind === 1 ? 3 : 4, 20000, 1, 0.1, 0.2, 0.3, 0.4]),
+      );
     },
     onTrace: () => {},
     writeHash: () => {},
@@ -1034,7 +1060,6 @@ test("a D outside the active map's window clamps into it", () => {
   fig.onInput("D", 2.0);
   assert.equal(fig.state.D, 1.53);
 });
-
 
 test("LIVE_MODULATED is frozen, registered, and holds the paper's parameters", () => {
   assert.equal(LIVE_FIGURES.double_staircase, LIVE_MODULATED);
@@ -1432,8 +1457,22 @@ test("cmlAppend drops the oldest rows and keeps the window at nRecord", () => {
 
 test("cmlAppend rejects a chunk from a different run", () => {
   const field = { values: new Float64Array(8), nSites: 4, nRows: 2, model: 0, eps: 0.07 };
-  assert.equal(cmlAppend(field, cmlTile(1, 4, 2, () => 0), 5), null);
-  assert.equal(cmlAppend(field, cmlTile(0, 8, 2, () => 0), 5), null);
+  assert.equal(
+    cmlAppend(
+      field,
+      cmlTile(1, 4, 2, () => 0),
+      5,
+    ),
+    null,
+  );
+  assert.equal(
+    cmlAppend(
+      field,
+      cmlTile(0, 8, 2, () => 0),
+      5,
+    ),
+    null,
+  );
   assert.equal(cmlAppend(field, null, 5), null);
 });
 
@@ -1578,9 +1617,7 @@ test("play appends a chunk from the last row and pause stops the transport", asy
       // A fresh run answers with a small field; a play chunk answers with
       // its own row count, so the window arithmetic is exercised.
       const rows = req.nTransient === 0 ? req.nRecord : 2;
-      return Promise.resolve(
-        cmlTile(req.model, req.nSites, rows, (k) => 1000 + k),
-      );
+      return Promise.resolve(cmlTile(req.model, req.nSites, rows, (k) => 1000 + k));
     },
     onField: () => {},
     writeHash: () => {},
@@ -1625,7 +1662,7 @@ test("a chunk that resolves after a parameter change is dropped", async () => {
   fig.setParams({ sites: 16 });
   deferreds[0][1](cmlTile(0, 16, 2, () => 0.5));
   await tick();
-  const first = fig.store.field;
+  assert.equal(fig.store.field.model, 0);
   fig.play();
   timers.flush();
   assert.equal(deferreds.length, 2);
@@ -1642,19 +1679,23 @@ test("a chunk that resolves after a parameter change is dropped", async () => {
 });
 
 test("shortUserAgent extracts browser and major version without spaces", () => {
-  const chrome = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/142.0.7444.175 Safari/537.36";
+  const chrome =
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/142.0.7444.175 Safari/537.36";
   assert.equal(shortUserAgent(chrome), "Chrome/142");
 
-  const desktopSafari = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15";
+  const desktopSafari =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15";
   assert.equal(shortUserAgent(desktopSafari), "Safari/17.5");
 
-  const mobileSafari = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
+  const mobileSafari =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
   assert.equal(shortUserAgent(mobileSafari), "MobileSafari/17.5");
 
   const firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0";
   assert.equal(shortUserAgent(firefox), "Firefox/130");
 
-  const edge = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0";
+  const edge =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0";
   assert.equal(shortUserAgent(edge), "Edge/126");
 
   assert.equal(shortUserAgent(""), "unknown");
@@ -2196,8 +2237,16 @@ test("worker computeTile returns same Float64Array element by element as direct 
   };
 
   const direct = glue.modulated_circle_rotation_tile(
-    req.a, req.c, req.dMin, req.dMax, req.nD, req.eps,
-    req.nTransient, req.nIter, req.theta0, req.phi0,
+    req.a,
+    req.c,
+    req.dMin,
+    req.dMax,
+    req.nD,
+    req.eps,
+    req.nTransient,
+    req.nIter,
+    req.theta0,
+    req.phi0,
   );
   const workerReply = await computeTile(req);
   assert.equal(workerReply.type, "result");
@@ -2232,9 +2281,7 @@ test("worker computeTile returns same Float64Array element by element as direct 
     x0,
   };
 
-  const direct = glue.cml_spacetime_tile(
-    req.model, req.eps, req.nSites, req.nTransient, req.nRecord, req.x0,
-  );
+  const direct = glue.cml_spacetime_tile(req.model, req.eps, req.nSites, req.nTransient, req.nRecord, req.x0);
   const workerReply = await computeTile(req);
   assert.equal(workerReply.type, "result");
   const workerData = workerReply.data;

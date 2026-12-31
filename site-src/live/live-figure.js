@@ -48,7 +48,7 @@ export function liveAutoStarts(width) {
  * apart. Frozen: a mutation would silently change only the readers that
  * already captured a value.
  */
-export const LIVE_ARNOLD = Object.freeze({nTransient: 200, nIter: 2000, theta0: 0.1});
+export const LIVE_ARNOLD = Object.freeze({ nTransient: 200, nIter: 2000, theta0: 0.1 });
 
 /**
  * The devil's staircase figure: rho(K) at a reader-chosen drive frequency Ω.
@@ -63,7 +63,14 @@ export const LIVE_STAIRCASE = Object.freeze({
   nIter: 50000,
   theta0: 0.1,
   paramSpecs: Object.freeze([
-    Object.freeze({ name: "D", label: "drive frequency \u03a9", min: 0, max: 0.5, step: 0.005, default: 0.25 }),
+    Object.freeze({
+      name: "D",
+      label: "drive frequency \u03a9",
+      min: 0,
+      max: 0.5,
+      step: 0.005,
+      default: 0.25,
+    }),
   ]),
 });
 
@@ -88,7 +95,12 @@ export const LIVE_ATTRACTORS = Object.freeze({
   A: 0.3,
   nTransient: 20000,
   nPlot: 2048,
-  domain: Object.freeze({ x0: -0.5642697119632384, x1: 0.9817445276044394, y0: -0.5642697119632384, y1: 0.9817445276044394 }),
+  domain: Object.freeze({
+    x0: -0.5642697119632384,
+    x1: 0.9817445276044394,
+    y0: -0.5642697119632384,
+    y1: 0.9817445276044394,
+  }),
   paramSpecs: Object.freeze([
     Object.freeze({ name: "D", label: "map parameter D", min: 1.4, max: 2.765, step: 0.005, default: 1.9 }),
     Object.freeze({ name: "n", label: "plotted states n", min: 256, max: 4096, step: 256, default: 2048 }),
@@ -113,7 +125,12 @@ export const LIVE_ATTRACTORS = Object.freeze({
  */
 export const LIVE_TORUS = Object.freeze({
   nTransient: 20000,
-  domain: Object.freeze({ x0: -0.5148468759369567, x1: 1.0121499654527584, y0: -0.5253812228060238, y1: 0.971379815168809 }),
+  domain: Object.freeze({
+    x0: -0.5148468759369567,
+    x1: 1.0121499654527584,
+    y0: -0.5253812228060238,
+    y1: 0.971379815168809,
+  }),
   maps: Object.freeze({
     1: Object.freeze({
       kind: 1,
@@ -183,17 +200,36 @@ export const LIVE_MODULATED = Object.freeze({
   nTransient: 3000,
   nIter: 20000,
   presets: Object.freeze([
-    Object.freeze({ name: "zoom (a): plateau near 1/4", dMin: 0.25502630263026305, dMax: 0.27372657265726574 }),
+    Object.freeze({
+      name: "zoom (a): plateau near 1/4",
+      dMin: 0.25502630263026305,
+      dMax: 0.27372657265726574,
+    }),
     Object.freeze({ name: "zoom (b): plateau near C", dMin: 0.5987604760476047, dMax: 0.6270621062106211 }),
   ]),
   paramSpecs: Object.freeze([
     Object.freeze({ name: "eps", label: "forcing \u03b5", min: 0, max: 0.2, step: 0.005, default: 0.05 }),
-    Object.freeze({ name: "dMin", label: "D range min", min: 0, max: 1, step: 0.001, default: 0, numberOnly: true }),
-    Object.freeze({ name: "dMax", label: "D range max", min: 0, max: 1, step: 0.001, default: 1, numberOnly: true }),
+    Object.freeze({
+      name: "dMin",
+      label: "D range min",
+      min: 0,
+      max: 1,
+      step: 0.001,
+      default: 0,
+      numberOnly: true,
+    }),
+    Object.freeze({
+      name: "dMax",
+      label: "D range max",
+      min: 0,
+      max: 1,
+      step: 0.001,
+      default: 1,
+      numberOnly: true,
+    }),
     Object.freeze({ name: "n", label: "points n", min: 16, max: 512, step: 16, default: 256 }),
   ]),
 });
-
 
 /**
  * The CML space-time figure: the field x_i^n of a coupled-map lattice,
@@ -239,7 +275,15 @@ export const LIVE_SPACETIME = Object.freeze({
         Object.freeze({ value: 2, label: "model (C): logistic" }),
       ]),
     }),
-    Object.freeze({ name: "eps", label: "coupling \u03b5", min: 0, max: 0.5, step: 0.001, default: 0.07, snap: true }),
+    Object.freeze({
+      name: "eps",
+      label: "coupling \u03b5",
+      min: 0,
+      max: 0.5,
+      step: 0.001,
+      default: 0.07,
+      snap: true,
+    }),
     Object.freeze({ name: "sites", label: "sites N", min: 16, max: 512, step: 1, default: 200, snap: true }),
   ]),
 });
@@ -307,9 +351,7 @@ export function createPaintHandler({ store, raster, getPool, getPlot, onStore, o
     if (idx >= 0) store.tiles[idx] = rec;
     else store.tiles.push(rec);
     store.generation = cmd.generation;
-    store.painted = store.tiles.filter(
-      (t) => t.generation === store.generation,
-    ).length;
+    store.painted = store.tiles.filter((t) => t.generation === store.generation).length;
     if (cmd.header && Number.isFinite(cmd.header[3])) store.nIter = cmd.header[3];
     if (onStore) onStore(store);
     getPlot().redraw();
@@ -350,7 +392,9 @@ export function createReadout({ store, point, raster, params = LIVE_ARNOLD }) {
       try {
         const rho = point.sample(omega, K, params.nTransient, params.nIter, params.theta0);
         if (typeof rho === "number" && Number.isFinite(rho)) return rho;
-      } catch (_) {}
+      } catch (_) {
+        /* Use the raster sample if the point kernel fails. */
+      }
     }
     return raster.sampleAt(store.tiles, store.generation, omega, K);
   };
@@ -375,7 +419,9 @@ export function createStaircaseReadout({ store, point, raster, getD, params = LI
       try {
         const rho = point.sample(getD(), a, params.nTransient, params.nIter, params.theta0);
         if (typeof rho === "number" && Number.isFinite(rho)) return rho;
-      } catch (_) {}
+      } catch (_) {
+        /* Use the raster sample if the point kernel fails. */
+      }
     }
     return raster.sampleAt(store.tiles, store.generation, getD(), a);
   };
@@ -600,10 +646,14 @@ export function createLineYFit({ store, getPlot }) {
 export function createParamWiring({ specs, debounceMs, echo, apply, writeHash, onSet, timers }) {
   const state = {};
   for (const spec of specs) state[spec.name] = spec.default;
-  const fire = debounce(() => {
-    apply();
-    writeHash();
-  }, debounceMs, timers);
+  const fire = debounce(
+    () => {
+      apply();
+      writeHash();
+    },
+    debounceMs,
+    timers,
+  );
   function onInput(name, raw) {
     const spec = specs.find((s) => s.name === name);
     if (!spec) return;
@@ -695,7 +745,6 @@ export function attractorTrace(tile) {
 const kernelPromises = new Map();
 const kernelCache = new Map();
 
-
 /**
  * Lazily load the wasm glue and return one named export. The module is the
  * same instance point.js initialises (the import cache keys on the resolved
@@ -713,8 +762,7 @@ function loadWasmExport(name) {
       if (typeof glue[name] !== "function") {
         throw new Error(`wasm glue is missing ${name}`);
       }
-      const isNode =
-        typeof process !== "undefined" && process.versions && process.versions.node;
+      const isNode = typeof process !== "undefined" && process.versions && process.versions.node;
       if (!isNode) {
         await glue.default();
       } else {
@@ -771,7 +819,6 @@ export function loadTorusKernel() {
 export function loadModulatedKernel() {
   return loadWasmExport("modulated_circle_rotation_tile");
 }
-
 
 /**
  * The default kernel call: load the glue, then invoke the export with the
@@ -1170,7 +1217,18 @@ export function modulatedTrace(tile, req) {
  */
 export async function modulatedKernelCall(req, kernel) {
   const fn = kernel || (await loadModulatedKernel());
-  return fn(req.a, req.c, req.dMin, req.dMax, req.nD, req.eps, req.nTransient, req.nIter, req.theta0, req.phi0);
+  return fn(
+    req.a,
+    req.c,
+    req.dMin,
+    req.dMax,
+    req.nD,
+    req.eps,
+    req.nTransient,
+    req.nIter,
+    req.theta0,
+    req.phi0,
+  );
 }
 
 /**
@@ -1192,13 +1250,23 @@ export function createModulatedReadout({ store, getEps, params = LIVE_MODULATED 
     if (kernel) {
       try {
         const tile = kernel(
-          params.A, params.C, d, d, 1, getEps(),
-          params.nTransient, params.nIter, params.theta0, params.phi0,
+          params.A,
+          params.C,
+          d,
+          d,
+          1,
+          getEps(),
+          params.nTransient,
+          params.nIter,
+          params.theta0,
+          params.phi0,
         );
         if (tile && tile.length >= HEADER + 2 && Number.isFinite(tile[HEADER])) {
           return tile[HEADER];
         }
-      } catch (_) {}
+      } catch (_) {
+        /* Use the nearest stored trace sample. */
+      }
     }
     const xs = store.trace.x;
     const ys = store.trace.y;
@@ -1799,7 +1867,7 @@ export function createSpacetimeFigure({
  * @param {string} [ua]
  * @returns {string}
  */
-export function shortUserAgent(ua = (typeof navigator !== "undefined" ? navigator.userAgent : "")) {
+export function shortUserAgent(ua = typeof navigator !== "undefined" ? navigator.userAgent : "") {
   if (typeof ua !== "string" || !ua.trim()) return "unknown";
   const edge = ua.match(/Edg(?:e|A|iOS)?\/(\d+)/);
   if (edge) return `Edge/${edge[1]}`;
@@ -1843,7 +1911,9 @@ export function isLongTaskSupported(PerformanceObserverImpl = globalThis.Perform
     if (Array.isArray(types)) {
       return types.includes("longtask");
     }
-  } catch {}
+  } catch {
+    return false;
+  }
   return false;
 }
 
@@ -1872,14 +1942,8 @@ export function createLongTaskObserver(
   function drain(records) {
     if (records) {
       for (const entry of records) {
-        const start =
-          entry && Number.isFinite(entry.startTime) ? entry.startTime : 0;
-        if (
-          entry &&
-          Number.isFinite(entry.duration) &&
-          entry.duration > 50 &&
-          start >= t0
-        ) {
+        const start = entry && Number.isFinite(entry.startTime) ? entry.startTime : 0;
+        if (entry && Number.isFinite(entry.duration) && entry.duration > 50 && start >= t0) {
           count++;
         }
       }
@@ -1912,7 +1976,9 @@ export function createLongTaskObserver(
             drain(observer.takeRecords());
           }
           observer.disconnect();
-        } catch {}
+        } catch {
+          /* The observer may already be disconnected. */
+        }
         observer = null;
       }
     },
@@ -1933,14 +1999,7 @@ export function createLongTaskObserver(
  * @param {number | string} fields.longTasks
  * @returns {string}
  */
-export function formatDebugReportLine({
-  figId,
-  ua,
-  workerCount,
-  elapsedMs,
-  medianTileMs,
-  longTasks,
-}) {
+export function formatDebugReportLine({ figId, ua, workerCount, elapsedMs, medianTileMs, longTasks }) {
   const id = typeof figId === "string" ? figId : "";
   const shortUa = shortUserAgent(ua);
   const workers = Number.isFinite(workerCount) ? Math.max(0, Math.floor(workerCount)) : 0;
@@ -1950,10 +2009,10 @@ export function formatDebugReportLine({
     typeof longTasks === "number" && Number.isFinite(longTasks)
       ? Math.max(0, Math.floor(longTasks))
       : longTasks === "n/a"
-      ? "n/a"
-      : longTasks != null
-      ? String(longTasks)
-      : "n/a";
+        ? "n/a"
+        : longTasks != null
+          ? String(longTasks)
+          : "n/a";
   return `${id} ${shortUa} ${workers} ${elapsed} ${med} ${tasks}`;
 }
 
@@ -2006,7 +2065,9 @@ export function attachDebugReportBox(fig, lineText, doc = globalThis.document) {
           sel.removeAllRanges();
           sel.addRange(range);
         }
-      } catch {}
+      } catch {
+        /* The text remains available for manual selection. */
+      }
     }
   });
 

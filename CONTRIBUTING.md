@@ -23,7 +23,8 @@ The second command also checks the fallback in an environment with the extension
 
 ## Check a change
 
-Run `mise run check` from the repository root. It checks formatting, lint,
+Run `mise install` to get the locked Bun version, then `mise run check`
+from the repository root. It checks formatting, lint,
 types, both Python backends, both Rust workspaces, an installed wheel and
 the interactive paper. Install the `wasm32-unknown-unknown` Rust target,
 the wasm-bindgen CLI version in `rust/wasm/Cargo.lock`, Node 22 or newer,

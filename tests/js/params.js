@@ -8,7 +8,13 @@ import {
   snapToStep,
   writeParamsIntoHash,
 } from "../../site-src/live/params.js";
-import { createParamWiring, LIVE_ATTRACTORS, LIVE_MODULATED, LIVE_SPACETIME, LIVE_STAIRCASE } from "../../site-src/live/live-figure.js";
+import {
+  createParamWiring,
+  LIVE_ATTRACTORS,
+  LIVE_MODULATED,
+  LIVE_SPACETIME,
+  LIVE_STAIRCASE,
+} from "../../site-src/live/live-figure.js";
 
 const SPECS = [
   { name: "D", min: 0, max: 0.5, step: 0.005, default: 0.25 },
@@ -96,9 +102,13 @@ test("writeParamsIntoHash keeps the section id and replaces only this figure's t
 test("debounce collapses a burst into one trailing call", () => {
   const timers = manualTimers();
   let calls = 0;
-  const fire = debounce(() => {
-    calls += 1;
-  }, 150, timers);
+  const fire = debounce(
+    () => {
+      calls += 1;
+    },
+    150,
+    timers,
+  );
   fire();
   fire();
   fire();
@@ -163,11 +173,7 @@ test("the double staircase's hash state round-trips through the URL fragment", (
   // window's full precision must survive the String()/Number() round trip.
   const state = { eps: 0.12, dMin: 0.25502630263026305, dMax: 0.6270621062106211, n: 384 };
   const frag = serializeHash("fig:double_staircase", state);
-  const parsed = parseHash(
-    `#sec:three_torus&${frag}`,
-    LIVE_MODULATED.paramSpecs,
-    "fig:double_staircase",
-  );
+  const parsed = parseHash(`#sec:three_torus&${frag}`, LIVE_MODULATED.paramSpecs, "fig:double_staircase");
   assert.deepEqual(parsed, state);
 });
 
@@ -190,10 +196,6 @@ test("the spacetime figure's hash state round-trips through the URL fragment", (
   // is not part of the parameter state.
   const state = { model: 2, eps: 0.2, sites: 384 };
   const frag = serializeHash("fig:spacetime_diagrams", state);
-  const parsed = parseHash(
-    `#sec:sti&${frag}`,
-    LIVE_SPACETIME.paramSpecs,
-    "fig:spacetime_diagrams",
-  );
+  const parsed = parseHash(`#sec:sti&${frag}`, LIVE_SPACETIME.paramSpecs, "fig:spacetime_diagrams");
   assert.deepEqual(parsed, state);
 });

@@ -28,11 +28,12 @@ const nOmega = 7;
 const nK = 5;
 const out = rotation_number_tile(0.0, 1.0, nOmega, 0.0, 0.3, nK, 200, 500, 0.1);
 
-check("module loads and returns a tile", out.length === HEADER + nOmega * nK,
-  `length ${out.length}`);
-check("header reports the grid it used",
+check("module loads and returns a tile", out.length === HEADER + nOmega * nK, `length ${out.length}`);
+check(
+  "header reports the grid it used",
   out[0] === nOmega && out[1] === nK && out[2] === 200 && out[3] === 500,
-  `header ${Array.from(out.slice(0, HEADER)).join(", ")}`);
+  `header ${Array.from(out.slice(0, HEADER)).join(", ")}`,
+);
 
 const tile = Array.from(out.slice(HEADER));
 check("every value is finite", tile.every(Number.isFinite));
@@ -55,12 +56,13 @@ check("1/2 tongue locks to 0.5", Math.abs(halfTongue - 0.5) < 1e-12, `rho = ${ha
 // --- 4. The clamping contract --------------------------------------------
 // An absurd request must come back clamped, never as a hang or a throw.
 const clamped = rotation_number_tile(0.0, 1.0, 1e9, 0.0, 0.3, 1e9, 0, 1, 0.1);
-check("oversized grid is clamped", clamped[0] === 512 && clamped[1] === 512,
-  `${clamped[0]} x ${clamped[1]}`);
+check("oversized grid is clamped", clamped[0] === 512 && clamped[1] === 512, `${clamped[0]} x ${clamped[1]}`);
 
 const nonFinite = rotation_number_tile(NaN, Infinity, 2, 0.0, 0.3, 1, 10, 10, NaN);
-check("non-finite arguments fall back", nonFinite.length === HEADER + 2 &&
-  Array.from(nonFinite.slice(HEADER)).every(Number.isFinite));
+check(
+  "non-finite arguments fall back",
+  nonFinite.length === HEADER + 2 && Array.from(nonFinite.slice(HEADER)).every(Number.isFinite),
+);
 
 // --- 5. Checksum over the tile -------------------------------------------
 // A stable summary a future change can be compared against by eye.

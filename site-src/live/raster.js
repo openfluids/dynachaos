@@ -92,12 +92,7 @@ export function sampleAt(tiles, generation, omega, K) {
 }
 
 function covers(tile, omega, K) {
-  return (
-    omega >= tile.omegaMin &&
-    omega <= tile.omegaMax &&
-    K >= tile.kMin &&
-    K <= tile.kMax
-  );
+  return omega >= tile.omegaMin && omega <= tile.omegaMax && K >= tile.kMin && K <= tile.kMax;
 }
 
 function cellValue(tile, omega, K) {

@@ -28,7 +28,6 @@ export function clampValue(value, spec) {
   return Math.min(spec.max, Math.max(spec.min, v));
 }
 
-
 /**
  * Snap a value onto a spec's `min + k * step` grid, then round to the
  * step's own decimal places. A range input's stepped value is a double
