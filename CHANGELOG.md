@@ -5,15 +5,29 @@ reconstructed from git history. 0.4.0 is the first public release.
 
 ## 0.4.4 — 2026-12-31
 
-- Fixed installed figure runs picking up a nearby source checkout. Cache labels now match across installation layouts.
-- Fixed analysis and section reruns overwriting previous results on failure. Reruns preserve POSIX permission bits.
-- Fixed silent rounding of large integers in mixed input sequences. Analysis also rejects invalid settings, duplicate keys and complex signals.
-- Fixed Rust correlation counts on strided inputs and corrected backend labels in analysis metadata.
-- Improved memory use for streaming RQA with a fixed threshold and scalar results.
-- Fixed output verification accepting unreadable PNGs and invalid cache arrays. PNG checks require `dynachaos[viz]`.
-- Fixed Poincaré plots dropping points and metrics from read-only mappings.
-- Fixed gallery numbering and repeated section headings on clean and incremental builds.
-- Removed the standalone [v0.4.3 benchmark examples](https://github.com/openfluids/dynachaos/tree/v0.4.3/examples). The two signal recipes remain in `examples/recipes/`.
+- Removed 45 obsolete files (18.78 MiB) from the repository, including
+  old performance reports, unused figures, style previews and README banner
+  files. The retired benchmark scripts, configurations and plots are still
+  available in [v0.4.3](https://github.com/openfluids/dynachaos/tree/v0.4.3/examples).
+- Shortened the README and analysis guide. The [examples index](examples/README.md)
+  now links directly to both signal analysis recipes.
+- Fixed a bug that let installed figure scripts load code from a nearby
+  checkout. Figure caches now use the same source paths across installations.
+- Fixed a bug that could overwrite previous results when an analysis or
+  section recomputation failed. Replacements preserve POSIX file permissions.
+  The CLI rejects `--recompute` with `--profile smoke`.
+- Fixed silent rounding of large integers in mixed inputs to `ensemble_growth`.
+  Analysis now rejects invalid settings, duplicate JSON keys and complex signals.
+- Fixed correlation counts for strided NumPy arrays with the Rust backend.
+  Corrected the backend labels for permutation entropy and dense RQA in
+  analysis metadata.
+- Reduced memory use for streaming RQA when the threshold is fixed and only
+  scalar results are requested.
+- Fixed output checks that accepted unreadable PNGs and invalid cache arrays.
+  PNG checks require Pillow, included in `dynachaos[viz]`.
+- Fixed missing points and metrics in Poincaré plots made from read-only mappings.
+- Fixed duplicate gallery headings and aligned figure numbers with the paper
+  on both clean and incremental builds.
 
 ## 0.4.3 — 2026-12-30
 
